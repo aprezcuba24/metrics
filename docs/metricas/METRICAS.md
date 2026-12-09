@@ -1,0 +1,175 @@
+# Plan general de métricas de mensajes
+
+Plan maestro para el sistema multi-tenant de métricas de mensajes publicados en redes sociales y su impacto sobre grupos (WhatsApp, Telegram) y la aplicación (web y móvil).
+
+## Historia de usuario
+
+- **Quién**: una organización (tenant) que publica mensajes en redes sociales (Facebook, Instagram, X, otros grupos, etc.) para atraer personas a sus objetivos: unirse a un grupo de WhatsApp, a un grupo o canal de Telegram, o entrar en su aplicación (web o móvil).
+- **Necesidad**: saber qué mensajes, qué canales de publicación y qué objetivos atraen más personas.
+- **Por qué**: decidir qué publicar, dónde y hacia qué objetivo, con datos y no por intuición.
+- **Resultado observable**:
+  - El usuario crea un mensaje, elige los canales donde lo va a publicar y uno o varios objetivos.
+  - Obtiene un enlace para cada combinación de canal y objetivo:
+    - Si el objetivo es un grupo, el enlace es corto y pasa por una redirección.
+    - Si el objetivo es la app, el enlace es directo a la app y lleva el parámetro `?mt=<code>`.
+  - Publica el mensaje y ve en el panel los clics, las visitas a la app, los visitantes únicos, el CTR, las conversiones y la curva temporal de cada mensaje, con comparativas por canal y por objetivo.
+- **Fuera de esta historia**:
+  - Confirmar que alguien se unió de verdad a un grupo.
+  - Atribuir instalaciones nuevas de la app móvil (deferred deep linking).
+  - Leer vistas o reacciones desde las APIs de las redes.
+  - Publicar mensajes automáticamente.
+
+### Métricas de la versión 1
+
+- **Clics (objetivos de grupo)**: redirecciones hechas por personas, por enlace, mensaje, canal y objetivo.
+- **Visitas (objetivo app)**: aperturas de la app (web o móvil) con un `mt` válido, enviadas por el script.
+- **Visitantes únicos**:
+  - En los grupos, un hash diario de (IP, user-agent, sal del tenant). La IP nunca se guarda.
+  - En la app, el `visitorId` que genera y guarda el propio script (localStorage en la web, almacenamiento local en el móvil).
+- **Intención de unirse**: los visitantes únicos de los enlaces de grupo. Es la mejor aproximación posible a las uniones reales.
+- **Vistas previas**: peticiones de los bots de vista previa a la redirección. Se cuentan aparte y no son clics.
+- **CTR**: visitantes únicos dividido entre el tamaño de audiencia del canal de publicación, que se introduce a mano.
+- **Conversiones y tasa de conversión (app)**: eventos posteriores a la visita (registro, compra, etc.) del mismo `visitorId` atribuido, divididos entre los visitantes únicos.
+- **Tiempo hasta el primer clic o visita y curva por hora** durante las primeras 48 horas.
+- **Comparativas**: por canal, por objetivo, por día de la semana y por hora de publicación.
+- **Desglose por dispositivo o sistema operativo y por país**, cuando estén disponibles.
+
+## Cómo se trabaja
+
+1. Al empezar un punto, escribir un plan corto en esta carpeta.
+2. Implementar solo ese punto.
+3. Revisar el código.
+4. Marcar el ítem de la checklist.
+5. Abrir el siguiente punto solo entonces.
+
+No se implementa todo junto. Los planes individuales se crean al abrir cada punto; no anticiparlos.
+
+## Lo que ya existe
+
+No hay nada: es un repositorio nuevo (`app/` solo contiene `.cursor` y `.claude`). No se reutiliza ningún sistema anterior. La app del tenant es externa a este repositorio: solo se integra con ella mediante el script o el contrato HTTP.
+
+## Dónde vive
+
+- `backend/`: servicio de Serverless Framework v4 en TypeScript (esbuild, Node 22), con Lambdas, HTTP API y DynamoDB.
+- `frontend/`: panel en React con Vite y TypeScript. Se sirve desde S3 y CloudFront.
+- `sdk-web/`: script JavaScript sin dependencias, compilado a un único archivo, que la app web incluye.
+- La app móvil no tiene SDK en la versión 1: llama directamente al mismo contrato HTTP. El contrato y los ejemplos de Kotlin y Swift se documentan en `docs/metricas/`.
+- `docs/metricas/`: los planes y el contrato de integración.
+- **Dependencias**: el frontend depende de la API. La redirección y la ingesta de eventos no dependen ni del frontend ni de Cognito: si se cae el panel, los enlaces y la captura siguen funcionando.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  user[UsuarioPanel] --> spa[ReactSPA]
+  spa -->|"JWT Cognito"| api[HttpApiPrivada]
+  persona[PersonaEnRedSocial] -->|"GET /r/code"| redirect[LambdaRedirect]
+  redirect -->|302| grupo[InvitacionWhatsAppOTelegram]
+  redirect --> ddb[(DynamoDBTabla)]
+  persona -->|"miapp.com?mt=code"| appTenant[AppWebOMovil]
+  appTenant -->|"script: POST /v1/events"| events[LambdaEventos]
+  events --> ddb
+  ddb -->|Streams| agg[LambdaAgregador]
+  agg --> ddb
+  api --> ddb
+  cognito[Cognito] -->|PostConfirmation| ddb
+```
+
+- **Límites y dueño de los datos**: una sola tabla de DynamoDB (`metrics-{stage}`), cuyo dueño es `backend/`. Los contadores solo los escribe el agregador. Los eventos crudos los escriben la redirección y la ingesta.
+- **Modelo de datos (diseño de tabla única)**:
+  - `TENANT#t / META`: datos de la organización, la sal, la clave pública de la app y los orígenes web permitidos.
+  - `TENANT#t / CHANNEL#c`: canal de publicación con nombre, red (`facebook | instagram | x | whatsapp | telegram | other`) y tamaño de audiencia.
+  - `TENANT#t / GOAL#g`: objetivo con nombre, tipo (`whatsapp_group | telegram | app`) y URL de destino (el enlace de invitación o la URL de la app).
+  - `TENANT#t / MSG#m`: mensaje con título, texto, fecha de publicación y la lista de objetivos (`goalIds`).
+  - `TENANT#t / LINK#code`: enlace, uno por cada trío (mensaje, canal, objetivo). Tiene una copia de búsqueda `LINK#code / META` con el tenant, el mensaje, el canal, el objetivo, el tipo y la URL.
+  - `TENANT#t#LINK#code / CLICK#ts#id`, `VISIT#ts#id` y `CONV#ts#id`: eventos crudos con TTL de 90 días.
+  - `TENANT#t#LINK#code / VISITOR#hash`: escritura condicional que sirve para contar visitantes únicos.
+  - `TENANT#t / ATTR#visitorId`: el último `code` atribuido a ese visitante, para asignarle las conversiones posteriores.
+  - `TENANT#t#LINK#code / STATS#TOTAL` y `STATS#H#yyyy-mm-ddThh`: contadores que se actualizan con `ADD`.
+- **Extensión vs creación**: se crea todo desde cero.
+- **Invariantes**:
+  - En el panel, el `tenantId` sale siempre del JWT (`custom:tenantId`). En la ingesta, sale de la clave pública. Nunca sale del cuerpo de la petición.
+  - Un evento solo se acepta si su `code` pertenece al tenant de la clave pública.
+  - Toda clave de partición de datos de un tenant empieza por `TENANT#t`, salvo la búsqueda `LINK#code`.
+  - La redirección responde siempre con 302, aunque falle el registro del clic.
+  - Los enlaces de invitación de WhatsApp y Telegram no se modifican. A los enlaces de la app solo se les añade `mt`.
+  - No se guarda la IP en claro.
+- **Integraciones y contratos**:
+  - `GET /r/{code}`: público. Solo existe para los objetivos de grupo y responde 302 a la URL de invitación.
+  - `POST /v1/events`: lleva la cabecera `x-mt-key` con la clave pública y el cuerpo `{ type: "visit" | "conversion", code?, visitorId, name?, value?, ts }`. La visita lleva `code`; la conversión no lo necesita, porque se atribuye por `visitorId`.
+  - `sdk-web`: `<script src=".../mt.js" data-key="pk_...">` registra la visita automáticamente si la URL trae `mt`. La conversión se envía con `mt.track("signup", { value })`.
+  - `/v1/channels`, `/v1/goals`, `/v1/messages`, `/v1/messages/{id}/links`, `/v1/stats/...` y `/v1/settings`: requieren el JWT de Cognito.
+- **Restricciones**:
+  - Multi-tenant con aislamiento lógico en la misma tabla.
+  - La clave pública es visible en el cliente: no es un secreto. Se protege con la lista de orígenes permitidos (CORS y comprobación del `Origin` en la web), la validación de que el `code` pertenece al tenant y el throttling de API Gateway.
+  - Facturación bajo demanda (on-demand), sin capacidad provisionada.
+  - La redirección y la ingesta escriben un solo evento; la agregación se hace de forma asíncrona.
+  - Stages `dev` y `prod`.
+- **Para después**:
+  - SDK nativo para Android e iOS.
+  - Deferred deep linking para atribuir instalaciones nuevas.
+  - Bot de Telegram que cuenta las uniones reales.
+  - Registro manual del número de miembros de los grupos de WhatsApp.
+  - Dominio propio para los enlaces cortos.
+  - Invitar usuarios a un tenant y roles.
+  - Exportación a CSV.
+
+## Decisiones cerradas
+
+- **Canal de publicación y objetivo son entidades distintas**: un mensaje se publica en uno o varios canales y apunta a uno o varios objetivos.
+- **Un enlace por cada trío (mensaje, canal, objetivo)**: es la unidad mínima de atribución.
+- **Los objetivos de grupo se miden con redirección**: no hay otro punto de captura, y la unión real no es observable en la versión 1.
+- **El objetivo app se mide con un enlace directo y un script dentro de la app**: así no hay salto intermedio y la app puede atribuir eventos posteriores.
+- **Atribución con un único parámetro `mt`**: el `code` ya identifica el mensaje, el canal y el objetivo. No se usan UTM.
+- **Atribución por `visitorId` con último toque (last touch)**: las conversiones se asignan al último `code` con el que llegó ese visitante.
+- **Web con script; móvil con contrato HTTP en la versión 1**: el script web cubre el caso más común, y el móvil solo necesita leer `mt` del deep link y hacer dos llamadas HTTP.
+- **Clave pública por tenant con orígenes permitidos**: el script vive en el cliente, así que no puede llevar un secreto.
+- **Multi-tenant con Cognito**: el registro dispara un trigger PostConfirmation, que crea el tenant y asigna `custom:tenantId`. Hay un usuario por tenant en la versión 1.
+- **Agregación con DynamoDB Streams**: la captura queda rápida y los contadores se calculan en un único sitio.
+- **Tabla única de DynamoDB**: todos los patrones de acceso son por tenant, enlace, mensaje o visitante.
+- **Las vistas previas de bots se separan de los clics** en la redirección.
+- **HTTP API (API Gateway v2) con autorizador JWT**: es más barata y más sencilla que la REST API.
+
+## Glosario
+
+- **Tenant**: la organización dueña de los datos.
+- **Canal (de publicación)**: el lugar donde se publica el mensaje, con su red y su audiencia.
+- **Objetivo**: el lugar al que se quiere llevar a la persona (grupo de WhatsApp, grupo o canal de Telegram, o la app), con su URL.
+- **Mensaje**: la pieza de contenido que se publica. Apunta a uno o varios objetivos.
+- **Enlace**: `code` único para cada trío (mensaje, canal, objetivo). Puede ser corto (`/r/{code}`) o directo a la app (`?mt={code}`).
+- **Clic**: una redirección hecha por una persona en un enlace de grupo.
+- **Visita**: una apertura de la app con un `mt` válido.
+- **Vista previa**: una petición de un bot de vista previa a la redirección.
+- **Visitante único**: un hash diario en los grupos, o el `visitorId` en la app.
+- **Intención de unirse**: los visitantes únicos de un enlace de grupo.
+- **Conversión**: un evento de la app atribuido a un visitante que llegó con un `code`.
+- **Clave pública**: el identificador público del tenant que usa el script para enviar eventos.
+
+## Fuera de estas fases
+
+- APIs de WhatsApp, Telegram, Instagram o X, incluido el bot de Telegram.
+- Medir las uniones reales a los grupos.
+- SDK nativo para móvil y deferred deep linking.
+- Publicación automática.
+- Varios usuarios por tenant y roles.
+- Dominio propio.
+- Facturación.
+- Exportaciones.
+- Alertas.
+
+## Checklist
+
+- [x] **0. Este documento.** `docs/metricas/METRICAS.md`.
+- [ ] **1. Esqueleto.** Crear `backend/` (Serverless, TypeScript, tabla DynamoDB, health check), `frontend/` (Vite y React) y `sdk-web/` vacío, y hacer un despliegue en `dev`.
+- [ ] **2. Autenticación multi-tenant.** Cognito, trigger PostConfirmation que crea el tenant (con sal y clave pública), autorizador JWT, y login y registro en el frontend.
+- [ ] **3. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas.
+- [ ] **4. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos.
+- [ ] **5. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas.
+- [ ] **6. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
+- [ ] **7. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
+- [ ] **8. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
+- [ ] **9. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront y desplegar el stage `prod`.
+
+## Siguiente paso
+
+Abrir el **punto 1** con un plan corto en `docs/metricas/01-esqueleto.md`.
