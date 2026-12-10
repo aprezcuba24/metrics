@@ -85,7 +85,7 @@ flowchart LR
   - `TENANT#t#LINK#code / CLICK#ts#id`, `PREVIEW#ts#id`, `VISIT#ts#id` y `CONV#ts#id`: eventos crudos con TTL de 90 días.
   - `TENANT#t#LINK#code / VISITOR#hash`: escritura condicional que sirve para contar visitantes únicos.
   - `TENANT#t / ATTR#visitorId`: el último `code` atribuido a ese visitante, para asignarle las conversiones posteriores.
-  - `TENANT#t#LINK#code / STATS#TOTAL` y `STATS#H#yyyy-mm-ddThh`: contadores que se actualizan con `ADD`.
+  - `TENANT#t#LINK#code / STATS#TOTAL`, `STATS#H#yyyy-mm-ddThh` y `STATS#D#dim#valor`: contadores que se actualizan con `ADD` (el desglose cubre `device`, `os` y `country`).
 - **Extensión vs creación**: se crea todo desde cero.
 - **Invariantes**:
   - En el panel, el `tenantId` sale siempre del JWT (`custom:tenantId`). En la ingesta, sale de la clave pública. Nunca sale del cuerpo de la petición.
@@ -216,6 +216,10 @@ flowchart LR
 - **Filtro del Stream de DynamoDB**: la Lambda `aggregate` se dispara solo en `INSERT` cuya `SK` empieza por `CLICK#`, `PREVIEW#`, `VISIT#` o `CONV#`, con `ReportBatchItemFailures` y reintentos acotados.
 - **TTL de 90 días en `VISITOR#`**: los registros de visitantes únicos expiran igual que los eventos crudos para evitar crecimiento indefinido.
 - **Lector de Streams local propio**: `backend/scripts/local-streams.ts` lee el Stream de DynamoDB Local con `@aws-sdk/client-dynamodb-streams` e invoca `handlers/aggregate.handler` dentro de `npm run dev`.
+- **CTR y tasa de conversión**: el CTR divide visitantes únicos entre la audiencia expuesta (suma de `audienceSize` por cada par `(mensaje, canal)` distinto, sin duplicar si hay varios objetivos en el mismo canal). La tasa de conversión divide conversiones entre visitantes únicos de enlaces `app`.
+- **Desglose en la misma transacción**: dispositivo y SO se obtienen con un parser propio de `user-agent` y el país desde `CloudFront-Viewer-Country` (o `unknown` si no existe); se agregan como ítems `STATS#D#dim#valor` en la misma `TransactWrite` de cada evento (excluyendo vistas previas).
+- **Agregados al leer y zona horaria (`tz`)**: los totales por mensaje, canal y objetivo se calculan al leer sumando `STATS#TOTAL`. La curva de 48 h parte de `publishedAt` (o del primer evento si no hay) y las comparativas por día de la semana y hora de publicación usan el parámetro `tz` (IANA, por defecto `UTC`), excluyendo mensajes sin `publishedAt`.
+- **Gráficas con Chart de shadcn/ui (Recharts)**: los componentes genéricos `TimeSeriesChart` y `BarComparisonChart` en `components/ui/` envuelven `chart.tsx` de `shadcn/ui`.
 
 ## Glosario
 
@@ -256,9 +260,9 @@ flowchart LR
 - [x] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas. [`06-redireccion-grupos.md`](06-redireccion-grupos.md).
 - [x] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil. [`07-ingesta-script-app.md`](07-ingesta-script-app.md).
 - [x] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora. [`08-agregacion.md`](08-agregacion.md).
-- [ ] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
-- [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
+- [x] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo. [`09-panel-metricas.md`](09-panel-metricas.md).
+- [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, colocar CloudFront delante de la API reenviando `CloudFront-Viewer-Country` y la IP del cliente, primer despliegue de `dev` y desplegar el stage `prod`.
 
 ## Siguiente paso
 
-Abrir el **punto 9** con un plan corto en `docs/metricas/09-panel-metricas.md`.
+Abrir el **punto 10** con un plan corto en `docs/metricas/10-produccion.md`.

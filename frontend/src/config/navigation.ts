@@ -19,5 +19,5 @@ export const NAVIGATION: NavItem[] = [
   { label: "Mensajes", to: "/messages", icon: MessageSquare },
   { label: "Canales", to: "/channels", icon: Radio },
   { label: "Objetivos", to: "/goals", icon: Target },
-  { label: "Métricas", to: "/metrics", icon: BarChart3, disabled: true },
+  { label: "Métricas", to: "/metrics", icon: BarChart3 },
 ];

@@ -37,6 +37,8 @@ describe("buildStatsIncrement", () => {
       type: "click",
       goalType: "whatsapp_group",
       visitorHash: "hash-1",
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari/537.36",
+      country: "es",
       expiresAt: 1800000000,
     };
 
@@ -49,9 +51,14 @@ describe("buildStatsIncrement", () => {
     expect(inc.visitorExpiresAt).toBe(1800000000);
     expect(inc.setsFirstEventAt).toBe(true);
     expect(inc.hour).toBe("2026-12-09T15");
+    expect(inc.dimensions).toEqual({
+      device: "mobile",
+      os: "android",
+      country: "ES",
+    });
   });
 
-  it("construye incremento para preview sin visitante ni firstEventAt", () => {
+  it("construye incremento para preview sin visitante ni firstEventAt ni dimensiones", () => {
     const event: AggregatableEvent = {
       ...baseEvent,
       SK: "PREVIEW#2026-12-09T15:42:10.000Z#e2",
@@ -64,6 +71,7 @@ describe("buildStatsIncrement", () => {
     expect(inc.previews).toBe(1);
     expect(inc.visitorKey).toBeUndefined();
     expect(inc.setsFirstEventAt).toBe(false);
+    expect(inc.dimensions).toBeUndefined();
   });
 
   it("construye incremento para visit con visitorId", () => {

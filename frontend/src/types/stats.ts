@@ -1,0 +1,105 @@
+import type { ChannelNetwork } from "./channel";
+import type { GoalType } from "./goal";
+
+export interface CounterTotals {
+  clicks: number;
+  previews: number;
+  visits: number;
+  uniqueVisitors: number;
+  conversions: number;
+  conversionValue: number;
+}
+
+export interface HourlyBucket extends CounterTotals {
+  hour: string;
+}
+
+export interface BreakdownItem {
+  value: string;
+  count: number;
+}
+
+export interface StatsBreakdown {
+  device: BreakdownItem[];
+  os: BreakdownItem[];
+  country: BreakdownItem[];
+}
+
+export interface KpiSummary extends CounterTotals {
+  joinIntent: number;
+  exposedAudience: number;
+  ctr: number | null;
+  conversionRate: number | null;
+}
+
+export interface LinkStatsRow extends CounterTotals {
+  code: string;
+  channelId: string;
+  channelName: string;
+  channelNetwork: ChannelNetwork;
+  goalId: string;
+  goalName: string;
+  goalType: GoalType;
+  active: boolean;
+  ctr: number | null;
+  conversionRate: number | null;
+  firstEventAt: string | null;
+}
+
+export interface MessageStatsResponse {
+  message: {
+    id: string;
+    title: string;
+    publishedAt: string | null;
+  };
+  tz: string;
+  kpis: KpiSummary;
+  timeToFirstEventSeconds: number | null;
+  firstEventAt: string | null;
+  hourly: HourlyBucket[];
+  links: LinkStatsRow[];
+  breakdown: StatsBreakdown;
+}
+
+export interface MessageOverviewRow extends KpiSummary {
+  messageId: string;
+  title: string;
+  publishedAt: string | null;
+  firstEventAt: string | null;
+}
+
+export interface ChannelComparisonRow extends KpiSummary {
+  channelId: string;
+  name: string;
+  network: ChannelNetwork;
+  audienceSize: number;
+  messagesCount: number;
+}
+
+export interface GoalComparisonRow extends KpiSummary {
+  goalId: string;
+  name: string;
+  type: GoalType;
+  messagesCount: number;
+}
+
+export interface TimeComparisonRow {
+  key: number;
+  label: string;
+  messagesCount: number;
+  clicks: number;
+  visits: number;
+  uniqueVisitors: number;
+  conversions: number;
+  ctr: number | null;
+}
+
+export interface OverviewStatsResponse {
+  tz: string;
+  totals: KpiSummary;
+  messages: MessageOverviewRow[];
+  byChannel: ChannelComparisonRow[];
+  byGoal: GoalComparisonRow[];
+  byWeekday: TimeComparisonRow[];
+  byPublishHour: TimeComparisonRow[];
+}

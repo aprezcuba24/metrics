@@ -11,7 +11,9 @@ import { ConfirmPage } from "@/pages/ConfirmPage";
 import { GoalsPage } from "@/pages/GoalsPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
+import { MessageMetricsPage } from "@/pages/MessageMetricsPage";
 import { MessagesPage } from "@/pages/MessagesPage";
+import { MetricsPage } from "@/pages/MetricsPage";
 import { SignUpPage } from "@/pages/SignUpPage";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -55,6 +57,11 @@ export function App() {
                 <Route path="/messages" element={<MessagesPage />} />
                 <Route path="/channels" element={<ChannelsPage />} />
                 <Route path="/goals" element={<GoalsPage />} />
+                <Route path="/metrics" element={<MetricsPage />} />
+                <Route
+                  path="/metrics/messages/:id"
+                  element={<MessageMetricsPage />}
+                />
               </Route>
             </Routes>
           </BrowserRouter>

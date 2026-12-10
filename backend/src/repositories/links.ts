@@ -94,6 +94,20 @@ async function queryTenantLinks(
   return (result.Items ?? []).map(toLink);
 }
 
+export async function listTenantLinks(tenantId: string): Promise<Link[]> {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: getTableName(),
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+      ExpressionAttributeValues: {
+        ":pk": tenantPk(tenantId),
+        ":prefix": LINK_PREFIX,
+      },
+    }),
+  );
+  return (result.Items ?? []).map(toLink);
+}
+
 export async function listLinksByMessage(
   tenantId: string,
   messageId: string,

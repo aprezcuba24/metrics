@@ -20,6 +20,7 @@ export interface IngestMeta {
   publicKey?: string;
   origin?: string;
   userAgent: string;
+  country?: string;
 }
 
 export interface IngestResult {
@@ -93,6 +94,7 @@ export async function ingestEvent(
       visitorId: input.visitorId,
       ts,
       userAgent,
+      ...(meta.country ? { country: meta.country } : {}),
       expiresAt,
     };
 
@@ -129,6 +131,7 @@ export async function ingestEvent(
     ...(input.value !== undefined ? { value: input.value } : {}),
     ts,
     userAgent,
+    ...(meta.country ? { country: meta.country } : {}),
     expiresAt,
   };
 

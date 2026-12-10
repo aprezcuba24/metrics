@@ -16,6 +16,7 @@ export interface LinkEvent {
   ts: string;
   visitorHash: string;
   userAgent: string;
+  country?: string;
   expiresAt: number;
 }
 
@@ -32,6 +33,7 @@ export interface VisitEvent {
   visitorId: string;
   ts: string;
   userAgent: string;
+  country?: string;
   expiresAt: number;
 }
 
@@ -49,6 +51,7 @@ export interface ConversionEvent {
   value?: number;
   ts: string;
   userAgent: string;
+  country?: string;
   expiresAt: number;
 }
 

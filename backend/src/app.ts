@@ -11,6 +11,7 @@ import { localAuthRoutes } from "./routes/localAuth.js";
 import { messagesRoutes } from "./routes/messages.js";
 import { redirectRoutes } from "./routes/redirect.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { statsRoutes } from "./routes/stats.js";
 
 export type AppEnv = {
   Bindings: { event?: LambdaEvent };
@@ -52,3 +53,4 @@ app.route("/v1/settings", settingsRoutes);
 app.route("/v1/channels", channelsRoutes);
 app.route("/v1/goals", goalsRoutes);
 app.route("/v1/messages", messagesRoutes);
+app.route("/v1/stats", statsRoutes);

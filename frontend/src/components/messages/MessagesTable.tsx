@@ -1,4 +1,5 @@
-import { Link, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { BarChart3, Link as LinkIcon, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Column, DataTable } from "@/components/ui/DataTable";
@@ -73,16 +74,23 @@ export function MessagesTable({
     {
       key: "actions",
       header: "",
-      className: "w-32 text-right",
+      className: "w-40 text-right",
       cell: (msg) => (
         <div className="flex justify-end gap-1">
+          <Link
+            to={`/metrics/messages/${msg.id}`}
+            aria-label={`Ver métricas de ${msg.title}`}
+            className="inline-flex size-8 items-center justify-center rounded-md hover:bg-accent"
+          >
+            <BarChart3 className="size-4" />
+          </Link>
           <Button
             variant="ghost"
             size="icon"
             aria-label={`Enlaces de ${msg.title}`}
             onClick={() => onViewLinks(msg)}
           >
-            <Link className="size-4" />
+            <LinkIcon className="size-4" />
           </Button>
           <Button
             variant="ghost"

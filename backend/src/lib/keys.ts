@@ -13,6 +13,7 @@ export const VISITOR_PREFIX = "VISITOR#";
 export const STATS_PREFIX = "STATS#";
 export const STATS_TOTAL_SK = "STATS#TOTAL";
 export const STATS_HOUR_PREFIX = "STATS#H#";
+export const STATS_DIM_PREFIX = "STATS#D#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -80,4 +81,11 @@ export function statsTotalSk(): string {
 
 export function statsHourSk(hour: string): string {
   return `${STATS_HOUR_PREFIX}${hour}`;
+}
+
+export function statsDimSk(
+  dim: "device" | "os" | "country",
+  value: string,
+): string {
+  return `${STATS_DIM_PREFIX}${dim}#${value}`;
 }

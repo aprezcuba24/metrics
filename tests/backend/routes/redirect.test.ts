@@ -34,6 +34,7 @@ describe("redirect routes", () => {
     expect(redirectService.resolveRedirect).toHaveBeenCalledWith("AbCd1234", {
       ip: "203.0.113.9",
       userAgent: "Mozilla/5.0 Chrome/120",
+      country: "unknown",
     });
   });
 

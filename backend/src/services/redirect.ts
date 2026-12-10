@@ -12,6 +12,7 @@ import type { Link } from "../types/link.js";
 export interface RedirectMeta {
   ip: string;
   userAgent: string;
+  country?: string;
 }
 
 function buildLinkEvent(
@@ -34,6 +35,7 @@ function buildLinkEvent(
     ts: now.toISOString(),
     visitorHash: dailyVisitorHash(meta.ip, userAgent, salt, now),
     userAgent,
+    ...(meta.country ? { country: meta.country } : {}),
     expiresAt: eventExpiresAt(now),
   };
 }

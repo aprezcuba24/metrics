@@ -1,13 +1,25 @@
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  BatchGetCommand,
+  QueryCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { docClient, getTableName } from "../lib/dynamo.js";
 import {
+  STATS_DIM_PREFIX,
   linkEventsPk,
+  statsDimSk,
   statsHourSk,
   statsTotalSk,
   visitorSk,
 } from "../lib/keys.js";
-import type { StatsIncrement } from "../types/stats.js";
+import type {
+  DimensionRecord,
+  HourlyBucket,
+  LinkTotalRecord,
+  StatsDimensionName,
+  StatsIncrement,
+} from "../types/stats.js";
 
 export type ApplyIncrementResult =
   | "applied"
@@ -102,6 +114,46 @@ function buildHourUpdate(
   };
 }
 
+function buildDimensionUpdates(
+  tableName: string,
+  pk: string,
+  inc: StatsIncrement,
+) {
+  if (!inc.dimensions) {
+    return [];
+  }
+  const entries: Array<[StatsDimensionName, string]> = [
+    ["device", inc.dimensions.device],
+    ["os", inc.dimensions.os],
+    ["country", inc.dimensions.country],
+  ];
+
+  return entries.map(([dimension, value]) => ({
+    Update: {
+      TableName: tableName,
+      Key: { PK: pk, SK: statsDimSk(dimension, value) },
+      UpdateExpression:
+        "SET tenantId = if_not_exists(tenantId, :tenantId), " +
+        "code = if_not_exists(code, :code), " +
+        "#dim = if_not_exists(#dim, :dim), " +
+        "#val = if_not_exists(#val, :val) " +
+        "ADD #cnt :one",
+      ExpressionAttributeNames: {
+        "#dim": "dimension",
+        "#val": "value",
+        "#cnt": "count",
+      },
+      ExpressionAttributeValues: {
+        ":tenantId": inc.tenantId,
+        ":code": inc.code,
+        ":dim": dimension,
+        ":val": value,
+        ":one": 1,
+      },
+    },
+  }));
+}
+
 export async function applyStatsIncrement(
   inc: StatsIncrement,
   options: ApplyIncrementOptions,
@@ -148,6 +200,7 @@ export async function applyStatsIncrement(
 
   transactItems.push(buildTotalUpdate(tableName, pk, inc, uniqueVisitors));
   transactItems.push(buildHourUpdate(tableName, pk, inc, uniqueVisitors));
+  transactItems.push(...buildDimensionUpdates(tableName, pk, inc));
 
   try {
     await docClient.send(
@@ -166,4 +219,122 @@ export async function applyStatsIncrement(
     }
     throw err;
   }
+}
+
+function toNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function toLinkTotal(item: Record<string, unknown>): LinkTotalRecord {
+  return {
+    code: item.code as string,
+    clicks: toNumber(item.clicks),
+    previews: toNumber(item.previews),
+    visits: toNumber(item.visits),
+    uniqueVisitors: toNumber(item.uniqueVisitors),
+    conversions: toNumber(item.conversions),
+    conversionValue: toNumber(item.conversionValue),
+    ...(typeof item.firstEventAt === "string"
+      ? { firstEventAt: item.firstEventAt }
+      : {}),
+  };
+}
+
+function toHourlyBucket(item: Record<string, unknown>): HourlyBucket {
+  return {
+    hour: item.hour as string,
+    clicks: toNumber(item.clicks),
+    previews: toNumber(item.previews),
+    visits: toNumber(item.visits),
+    uniqueVisitors: toNumber(item.uniqueVisitors),
+    conversions: toNumber(item.conversions),
+    conversionValue: toNumber(item.conversionValue),
+  };
+}
+
+function toDimensionRecord(item: Record<string, unknown>): DimensionRecord {
+  return {
+    dimension: item.dimension as StatsDimensionName,
+    value: item.value as string,
+    count: toNumber(item.count),
+  };
+}
+
+export async function batchGetTotals(
+  tenantId: string,
+  codes: string[],
+): Promise<Map<string, LinkTotalRecord>> {
+  const uniqueCodes = Array.from(new Set(codes));
+  const map = new Map<string, LinkTotalRecord>();
+  if (uniqueCodes.length === 0) {
+    return map;
+  }
+
+  const tableName = getTableName();
+  for (let i = 0; i < uniqueCodes.length; i += 100) {
+    const chunk = uniqueCodes.slice(i, i + 100);
+    let keys: Record<string, unknown>[] = chunk.map((code) => ({
+      PK: linkEventsPk(tenantId, code),
+      SK: statsTotalSk(),
+    }));
+
+    while (keys.length > 0) {
+      const res = await docClient.send(
+        new BatchGetCommand({
+          RequestItems: { [tableName]: { Keys: keys } },
+        }),
+      );
+      for (const item of res.Responses?.[tableName] ?? []) {
+        const record = toLinkTotal(item as Record<string, unknown>);
+        map.set(record.code, record);
+      }
+      keys =
+        (res.UnprocessedKeys?.[tableName]?.Keys as
+          | Record<string, unknown>[]
+          | undefined) ?? [];
+    }
+  }
+
+  return map;
+}
+
+export async function queryHourly(
+  tenantId: string,
+  code: string,
+  fromHour: string,
+  toHour: string,
+): Promise<HourlyBucket[]> {
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: getTableName(),
+      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+      ExpressionAttributeValues: {
+        ":pk": linkEventsPk(tenantId, code),
+        ":from": statsHourSk(fromHour),
+        ":to": statsHourSk(toHour),
+      },
+    }),
+  );
+  return (res.Items ?? []).map((item) =>
+    toHourlyBucket(item as Record<string, unknown>),
+  );
+}
+
+export async function queryDimensions(
+  tenantId: string,
+  code: string,
+): Promise<DimensionRecord[]> {
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: getTableName(),
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+      ExpressionAttributeValues: {
+        ":pk": linkEventsPk(tenantId, code),
+        ":prefix": STATS_DIM_PREFIX,
+      },
+    }),
+  );
+  return (res.Items ?? []).map((item) =>
+    toDimensionRecord(item as Record<string, unknown>),
+  );
 }

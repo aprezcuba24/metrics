@@ -1,0 +1,20 @@
+import { apiFetch } from "./client";
+import type { MessageStatsResponse, OverviewStatsResponse } from "@/types/stats";
+
+function withTz(path: string, tz: string): string {
+  const params = new URLSearchParams({ tz });
+  return `${path}?${params.toString()}`;
+}
+
+export function getOverviewStats(tz: string): Promise<OverviewStatsResponse> {
+  return apiFetch<OverviewStatsResponse>(withTz("/v1/stats/overview", tz));
+}
+
+export function getMessageStats(
+  messageId: string,
+  tz: string,
+): Promise<MessageStatsResponse> {
+  return apiFetch<MessageStatsResponse>(
+    withTz(`/v1/stats/messages/${encodeURIComponent(messageId)}`, tz),
+  );
+}

@@ -1,6 +1,21 @@
+import { parseCountryHeader } from "../lib/country.js";
 import { eventExpiresAt } from "../lib/events.js";
+import { parseUserAgent } from "../lib/userAgent.js";
 import { applyStatsIncrement } from "../repositories/stats.js";
-import type { AggregatableEvent, StatsIncrement } from "../types/stats.js";
+import type {
+  AggregatableEvent,
+  StatsDimensions,
+  StatsIncrement,
+} from "../types/stats.js";
+
+function extractDimensions(event: AggregatableEvent): StatsDimensions {
+  const { device, os } = parseUserAgent(event.userAgent);
+  return {
+    device,
+    os,
+    country: parseCountryHeader(event.country),
+  };
+}
 
 export function hourBucket(ts: string, fallback = new Date()): string {
   const parsed = new Date(ts);
@@ -36,6 +51,7 @@ export function buildStatsIncrement(
       ...base,
       clicks: 1,
       setsFirstEventAt: true,
+      dimensions: extractDimensions(event),
       ...(event.visitorHash
         ? {
             visitorKey: event.visitorHash,
@@ -54,6 +70,7 @@ export function buildStatsIncrement(
       ...base,
       visits: 1,
       setsFirstEventAt: true,
+      dimensions: extractDimensions(event),
       ...(event.visitorId
         ? {
             visitorKey: event.visitorId,
@@ -67,6 +84,7 @@ export function buildStatsIncrement(
     ...base,
     conversions: 1,
     conversionValue: typeof event.value === "number" ? event.value : 0,
+    dimensions: extractDimensions(event),
   };
 }
 
