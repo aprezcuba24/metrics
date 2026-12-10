@@ -1,7 +1,11 @@
 import { HttpError } from "../lib/http.js";
 import { newPublicKey, newSalt, newTenantId } from "../lib/ids.js";
 import * as tenantsRepo from "../repositories/tenants.js";
-import type { Tenant, TenantSettings } from "../types/tenant.js";
+import type {
+  Tenant,
+  TenantSettings,
+  UpdateSettingsInput,
+} from "../types/tenant.js";
 
 export interface CreateTenantInput {
   email: string;
@@ -34,6 +38,22 @@ export async function getSettings(tenantId: string): Promise<TenantSettings> {
   }
 
   const { salt: _salt, ...settings } = tenant;
+  return settings;
+}
+
+export async function updateSettings(
+  tenantId: string,
+  input: UpdateSettingsInput,
+): Promise<TenantSettings> {
+  const updated = await tenantsRepo.updateAllowedOrigins(
+    tenantId,
+    input.allowedOrigins,
+  );
+  if (!updated) {
+    throw new HttpError(404, "Tenant not found");
+  }
+
+  const { salt: _salt, ...settings } = updated;
   return settings;
 }
 

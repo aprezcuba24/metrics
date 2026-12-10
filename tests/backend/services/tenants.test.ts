@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../../backend/src/lib/http.js";
 import * as tenantsRepo from "../../../backend/src/repositories/tenants.js";
-import { createTenant, getSettings } from "../../../backend/src/services/tenants.js";
+import {
+  createTenant,
+  getSettings,
+  updateSettings,
+} from "../../../backend/src/services/tenants.js";
 
 vi.mock("../../../backend/src/repositories/tenants.js");
 
@@ -44,5 +48,24 @@ describe("services/tenants", () => {
     vi.mocked(tenantsRepo.getTenant).mockResolvedValue(null);
 
     await expect(getSettings("missing")).rejects.toThrowError(HttpError);
+  });
+
+  it("updateSettings actualiza allowedOrigins y devuelve el tenant sin la sal", async () => {
+    vi.mocked(tenantsRepo.updateAllowedOrigins).mockResolvedValue({
+      tenantId: "t-1",
+      name: "ana",
+      ownerEmail: "ana@ejemplo.com",
+      salt: "secreto",
+      publicKey: "pk_123",
+      allowedOrigins: ["https://miapp.com"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    const settings = await updateSettings("t-1", {
+      allowedOrigins: ["https://miapp.com"],
+    });
+
+    expect(settings.allowedOrigins).toEqual(["https://miapp.com"]);
+    expect("salt" in settings).toBe(false);
   });
 });

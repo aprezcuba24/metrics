@@ -1,0 +1,173 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "../../../backend/src/lib/http.js";
+import * as eventsRepo from "../../../backend/src/repositories/events.js";
+import * as linksRepo from "../../../backend/src/repositories/links.js";
+import * as tenantsRepo from "../../../backend/src/repositories/tenants.js";
+import { ingestEvent } from "../../../backend/src/services/events.js";
+
+vi.mock("../../../backend/src/repositories/events.js");
+vi.mock("../../../backend/src/repositories/links.js");
+vi.mock("../../../backend/src/repositories/tenants.js");
+
+const tenant = {
+  tenantId: "t-1",
+  name: "Org",
+  ownerEmail: "org@ejemplo.com",
+  salt: "salt",
+  publicKey: "pk_valid",
+  allowedOrigins: ["https://miapp.com"],
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+const appLink = {
+  code: "abc123",
+  tenantId: "t-1",
+  messageId: "m-1",
+  channelId: "c-1",
+  goalId: "g-1",
+  goalType: "app" as const,
+  targetUrl: "https://miapp.com",
+  active: true,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+describe("services/events", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(tenantsRepo.getTenantIdByPublicKey).mockResolvedValue("t-1");
+    vi.mocked(tenantsRepo.getTenant).mockResolvedValue(tenant);
+  });
+
+  it("rechaza con 401 si falta la clave pública o no existe", async () => {
+    await expect(
+      ingestEvent(
+        { publicKey: undefined, userAgent: "UA" },
+        { type: "visit", code: "abc123", visitorId: "v-1" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    vi.mocked(tenantsRepo.getTenantIdByPublicKey).mockResolvedValue(null);
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_unknown", userAgent: "UA" },
+        { type: "visit", code: "abc123", visitorId: "v-1" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("rechaza con 403 si Origin no está en allowedOrigins y acepta sin Origin", async () => {
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue(appLink);
+    vi.mocked(eventsRepo.putVisitWithAttribution).mockResolvedValue();
+
+    await expect(
+      ingestEvent(
+        {
+          publicKey: "pk_valid",
+          origin: "https://otro.com",
+          userAgent: "UA",
+        },
+        { type: "visit", code: "abc123", visitorId: "v-1" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    const mobileResult = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "MobileApp/1.0" },
+      { type: "visit", code: "abc123", visitorId: "v-1" },
+    );
+    expect(mobileResult).toEqual({ accepted: true, attributed: true });
+  });
+
+  it("rechaza con 404 si el code no existe, es de otro tenant o no es de tipo app", async () => {
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue(null);
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+        { type: "visit", code: "missing", visitorId: "v-1" },
+      ),
+    ).rejects.toThrowError(HttpError);
+
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue({
+      ...appLink,
+      tenantId: "t-other",
+    });
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+        { type: "visit", code: "abc123", visitorId: "v-1" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue({
+      ...appLink,
+      goalType: "telegram",
+    });
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+        { type: "visit", code: "abc123", visitorId: "v-1" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("registra visita y atribución en una transacción", async () => {
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue(appLink);
+    vi.mocked(eventsRepo.putVisitWithAttribution).mockResolvedValue();
+
+    const result = await ingestEvent(
+      { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+      { type: "visit", code: "abc123", visitorId: "v-1" },
+    );
+
+    expect(result).toEqual({ accepted: true, attributed: true });
+    expect(eventsRepo.putVisitWithAttribution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "visit",
+        tenantId: "t-1",
+        code: "abc123",
+        visitorId: "v-1",
+      }),
+      expect.objectContaining({
+        tenantId: "t-1",
+        visitorId: "v-1",
+        code: "abc123",
+      }),
+    );
+  });
+
+  it("atribuye conversión si existe ATTR y descarta si no existe", async () => {
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValueOnce(null);
+    const unattributed = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "conversion", visitorId: "v-1", name: "signup" },
+    );
+    expect(unattributed).toEqual({ accepted: true, attributed: false });
+    expect(eventsRepo.putConversion).not.toHaveBeenCalled();
+
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValueOnce({
+      tenantId: "t-1",
+      visitorId: "v-1",
+      code: "abc123",
+      messageId: "m-1",
+      channelId: "c-1",
+      goalId: "g-1",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    vi.mocked(eventsRepo.putConversion).mockResolvedValue();
+
+    const attributed = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "conversion", visitorId: "v-1", name: "purchase", value: 49.5 },
+    );
+    expect(attributed).toEqual({ accepted: true, attributed: true });
+    expect(eventsRepo.putConversion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "conversion",
+        code: "abc123",
+        visitorId: "v-1",
+        name: "purchase",
+        value: 49.5,
+      }),
+    );
+  });
+});

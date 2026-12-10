@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { GoalType } from "./goal.js";
 
 export type LinkEventType = "click" | "preview";
@@ -17,3 +18,67 @@ export interface LinkEvent {
   userAgent: string;
   expiresAt: number;
 }
+
+export interface VisitEvent {
+  id: string;
+  type: "visit";
+  tenantId: string;
+  code: string;
+  messageId: string;
+  channelId: string;
+  goalId: string;
+  goalType: "app";
+  active: boolean;
+  visitorId: string;
+  ts: string;
+  userAgent: string;
+  expiresAt: number;
+}
+
+export interface ConversionEvent {
+  id: string;
+  type: "conversion";
+  tenantId: string;
+  code: string;
+  messageId: string;
+  channelId: string;
+  goalId: string;
+  goalType: "app";
+  visitorId: string;
+  name?: string;
+  value?: number;
+  ts: string;
+  userAgent: string;
+  expiresAt: number;
+}
+
+export interface Attribution {
+  tenantId: string;
+  visitorId: string;
+  code: string;
+  messageId: string;
+  channelId: string;
+  goalId: string;
+  updatedAt: string;
+}
+
+export const ingestEventSchema = z
+  .object({
+    type: z.enum(["visit", "conversion"]),
+    code: z.string().trim().min(1).max(64).optional(),
+    visitorId: z.string().trim().min(1, "visitorId es requerido").max(128),
+    name: z.string().trim().min(1).max(100).optional(),
+    value: z.number().finite().optional(),
+    ts: z.string().datetime({ offset: true }).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === "visit" && !data.code) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["code"],
+        message: "code es requerido para eventos de visita",
+      });
+    }
+  });
+
+export type IngestEventInput = z.infer<typeof ingestEventSchema>;

@@ -1,4 +1,5 @@
 import { Check, Copy } from "lucide-react";
+import { AllowedOriginsForm } from "@/components/settings/AllowedOriginsForm";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -16,7 +17,7 @@ import { useSettings } from "@/hooks/useSettings";
 
 export function HomePage() {
   const { user } = useAuth();
-  const { settings, loading, error } = useSettings();
+  const { settings, loading, saving, error, saveAllowedOrigins } = useSettings();
   const { copied, copy } = useCopyToClipboard();
 
   return (
@@ -63,33 +64,41 @@ export function HomePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Clave pública</CardTitle>
+            <CardTitle>Clave pública y orígenes</CardTitle>
             <CardDescription>
-              Usa esta clave para identificar tu organización en el script web
+              Usa esta clave en el script web y autoriza los orígenes que pueden
+              enviar eventos
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             {loading ? (
               <Skeleton className="h-10 w-full" />
             ) : (
               settings && (
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
-                    {settings.publicKey}
-                  </code>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Copiar clave pública"
-                    onClick={() => void copy(settings.publicKey)}
-                  >
-                    {copied ? (
-                      <Check className="size-4 text-primary" />
-                    ) : (
-                      <Copy className="size-4" />
-                    )}
-                  </Button>
-                </div>
+                <>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
+                      {settings.publicKey}
+                    </code>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label="Copiar clave pública"
+                      onClick={() => void copy(settings.publicKey)}
+                    >
+                      {copied ? (
+                        <Check className="size-4 text-primary" />
+                      ) : (
+                        <Copy className="size-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <AllowedOriginsForm
+                    origins={settings.allowedOrigins}
+                    saving={saving}
+                    onSave={saveAllowedOrigins}
+                  />
+                </>
               )
             )}
           </CardContent>

@@ -77,7 +77,7 @@ flowchart LR
 
 - **Límites y dueño de los datos**: una sola tabla de DynamoDB (`metrics-{stage}`), cuyo dueño es `backend/`. Los contadores solo los escribe el agregador. Los eventos crudos los escriben la redirección y la ingesta.
 - **Modelo de datos (diseño de tabla única)**:
-  - `TENANT#t / META`: datos de la organización, la sal, la clave pública de la app y los orígenes web permitidos.
+  - `TENANT#t / META`: datos de la organización, la sal, la clave pública de la app y los orígenes web permitidos. Tiene una copia de búsqueda `PUBKEY#pk / META` con `tenantId`, escrita en la misma transacción.
   - `TENANT#t / CHANNEL#c`: canal de publicación con nombre, red (`facebook | instagram | x | whatsapp | telegram | other`) y tamaño de audiencia.
   - `TENANT#t / GOAL#g`: objetivo con nombre, tipo (`whatsapp_group | telegram | app`) y URL de destino (el enlace de invitación o la URL de la app).
   - `TENANT#t / MSG#m`: mensaje con título, texto, fecha de publicación y las listas de canales (`channelIds`) y objetivos (`goalIds`).
@@ -90,7 +90,7 @@ flowchart LR
 - **Invariantes**:
   - En el panel, el `tenantId` sale siempre del JWT (`custom:tenantId`). En la ingesta, sale de la clave pública. Nunca sale del cuerpo de la petición.
   - Un evento solo se acepta si su `code` pertenece al tenant de la clave pública.
-  - Toda clave de partición de datos de un tenant empieza por `TENANT#t`, salvo la búsqueda `LINK#code`.
+  - Toda clave de partición de datos de un tenant empieza por `TENANT#t`, salvo las búsquedas `LINK#code` y `PUBKEY#pk`.
   - La redirección responde siempre con 302, aunque falle el registro del clic.
   - Los enlaces de invitación de WhatsApp y Telegram no se modifican. A los enlaces de la app solo se les añade `mt`.
   - No se guarda la IP en claro.
@@ -207,6 +207,11 @@ flowchart LR
 - **Enlace inactivo en redirección**: `GET /r/{code}` redirige con 302 y registra el clic con `active: false`, para no romper publicaciones ya hechas ni perder datos.
 - **Vistas previas como evento crudo propio**: se guardan como `PREVIEW#ts#id` (separadas de `CLICK#ts#id`) con TTL de 90 días.
 - **Código inexistente o de tipo `app` en `/r/{code}`**: responde 404, porque la redirección solo existe para objetivos de grupo.
+- **Búsqueda de tenant por clave pública mediante ítem de búsqueda**: `PUBKEY#pk / META` con `tenantId`, escrito en la misma transacción que `TENANT#t / META` (en lugar de un GSI).
+- **Edición de orígenes permitidos**: `PUT /v1/settings` permite actualizar `allowedOrigins` y se edita en la pantalla de configuración del panel.
+- **Atribución en la ingesta**: una visita escribe `VISIT#` y `ATTR#visitorId` en una misma transacción; una conversión lee `ATTR#visitorId` y se guarda como `CONV#` bajo el `code` atribuido. Si no hay atribución previa, la conversión se descarta y responde 202 igualmente.
+- **Comprobación de `Origin` en `/v1/events`**: si la petición trae cabecera `Origin`, debe figurar en `allowedOrigins` del tenant (si no, 403). Si no trae `Origin` (peticiones desde móvil), se acepta.
+- **Validación de `code` en visitas**: en `POST /v1/events` con `type: "visit"`, el `code` debe pertenecer al tenant de la clave pública y ser de tipo `app`; en caso contrario responde 404.
 
 ## Glosario
 
@@ -245,11 +250,11 @@ flowchart LR
 - [x] **4. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas. [`04-canales-objetivos-mensajes.md`](04-canales-objetivos-mensajes.md).
 - [x] **5. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos. [`05-generacion-enlaces.md`](05-generacion-enlaces.md).
 - [x] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas. [`06-redireccion-grupos.md`](06-redireccion-grupos.md).
-- [ ] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
+- [x] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil. [`07-ingesta-script-app.md`](07-ingesta-script-app.md).
 - [ ] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
 - [ ] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
 - [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
 
 ## Siguiente paso
 
-Abrir el **punto 7** con un plan corto en `docs/metricas/07-ingesta-script-app.md`.
+Abrir el **punto 8** con un plan corto en `docs/metricas/08-agregacion.md`.

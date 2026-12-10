@@ -4,6 +4,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { getTenantId } from "./lib/auth.js";
 import { HttpError } from "./lib/http.js";
 import { channelsRoutes } from "./routes/channels.js";
+import { eventsRoutes } from "./routes/events.js";
 import { goalsRoutes } from "./routes/goals.js";
 import { healthRoutes } from "./routes/health.js";
 import { localAuthRoutes } from "./routes/localAuth.js";
@@ -35,7 +36,13 @@ if (process.env.STAGE === "local") {
   app.route("/local/auth", localAuthRoutes);
 }
 
+app.route("/v1/events", eventsRoutes);
+
 app.use("/v1/*", async (c, next) => {
+  if (c.req.path === "/v1/events") {
+    await next();
+    return;
+  }
   const tenantId = getTenantId(c.env?.event);
   c.set("tenantId", tenantId);
   await next();

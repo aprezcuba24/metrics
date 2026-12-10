@@ -13,7 +13,19 @@ provider:
     DYNAMODB_ENDPOINT: ${env:DYNAMODB_ENDPOINT, ''}
     LINK_BASE_URL: ${self:custom.linkBaseUrl.${sls:stage}}
   httpApi:
-    cors: true
+    cors:
+      allowedOrigins:
+        - '*'
+      allowedHeaders:
+        - Content-Type
+        - Authorization
+        - x-mt-key
+      allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - OPTIONS
     authorizers:
       cognitoJwt:
         type: jwt
@@ -97,6 +109,9 @@ functions:
           path: /local/auth
           method: POST
       - httpApi:
+          path: /v1/events
+          method: POST
+      - httpApi:
           path: /v1/{proxy+}
           method: ANY
           authorizer:
@@ -107,3 +122,9 @@ functions:
 resources:
   - ${file(./resources/dynamodb.yml)}
   - ${file(./resources/cognito.yml)}
+  - extensions:
+      HttpApiStage:
+        Properties:
+          DefaultRouteSettings:
+            ThrottlingBurstLimit: 50
+            ThrottlingRateLimit: 100

@@ -3,8 +3,12 @@ export const CHANNEL_PREFIX = "CHANNEL#";
 export const GOAL_PREFIX = "GOAL#";
 export const MESSAGE_PREFIX = "MSG#";
 export const LINK_PREFIX = "LINK#";
+export const PUBKEY_PREFIX = "PUBKEY#";
 export const CLICK_PREFIX = "CLICK#";
 export const PREVIEW_PREFIX = "PREVIEW#";
+export const VISIT_PREFIX = "VISIT#";
+export const CONVERSION_PREFIX = "CONV#";
+export const ATTR_PREFIX = "ATTR#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -44,4 +48,20 @@ export function clickSk(ts: string, id: string): string {
 
 export function previewSk(ts: string, id: string): string {
   return `${PREVIEW_PREFIX}${ts}#${id}`;
+}
+
+export function publicKeyLookupPk(publicKey: string): string {
+  return `${PUBKEY_PREFIX}${publicKey}`;
+}
+
+export function visitSk(ts: string, id: string): string {
+  return `${VISIT_PREFIX}${ts}#${id}`;
+}
+
+export function conversionSk(ts: string, id: string): string {
+  return `${CONVERSION_PREFIX}${ts}#${id}`;
+}
+
+export function attributionSk(visitorId: string): string {
+  return `${ATTR_PREFIX}${visitorId}`;
 }

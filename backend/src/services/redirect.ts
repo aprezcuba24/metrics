@@ -1,4 +1,5 @@
 import { isPreviewBot } from "../lib/bots.js";
+import { eventExpiresAt, truncateUserAgent } from "../lib/events.js";
 import { notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
 import { dailyVisitorHash } from "../lib/visitor.js";
@@ -7,9 +8,6 @@ import { getLinkByCode } from "../repositories/links.js";
 import { getTenant } from "../repositories/tenants.js";
 import type { LinkEvent } from "../types/event.js";
 import type { Link } from "../types/link.js";
-
-const EVENT_TTL_SECONDS = 90 * 24 * 60 * 60;
-const MAX_USER_AGENT_LENGTH = 512;
 
 export interface RedirectMeta {
   ip: string;
@@ -22,7 +20,7 @@ function buildLinkEvent(
   salt: string,
   now: Date,
 ): LinkEvent {
-  const userAgent = meta.userAgent.slice(0, MAX_USER_AGENT_LENGTH);
+  const userAgent = truncateUserAgent(meta.userAgent);
   return {
     id: newEntityId(),
     type: isPreviewBot(userAgent) ? "preview" : "click",
@@ -36,7 +34,7 @@ function buildLinkEvent(
     ts: now.toISOString(),
     visitorHash: dailyVisitorHash(meta.ip, userAgent, salt, now),
     userAgent,
-    expiresAt: Math.floor(now.getTime() / 1000) + EVENT_TTL_SECONDS,
+    expiresAt: eventExpiresAt(now),
   };
 }
 
