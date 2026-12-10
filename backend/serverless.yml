@@ -11,11 +11,48 @@ provider:
     STAGE: ${sls:stage}
     TABLE_NAME: metrics-${sls:stage}
     DYNAMODB_ENDPOINT: ${env:DYNAMODB_ENDPOINT, ''}
+  httpApi:
+    cors: true
+    authorizers:
+      cognitoJwt:
+        type: jwt
+        identitySource: $request.header.Authorization
+        issuerUrl: ${self:custom.jwtIssuer.${sls:stage}}
+        audience:
+          - ${self:custom.jwtAudience.${sls:stage}}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+          Resource:
+            - Fn::GetAtt:
+                - MetricsTable
+                - Arn
+        - Effect: Allow
+          Action:
+            - cognito-idp:AdminUpdateUserAttributes
+          Resource:
+            - arn:aws:cognito-idp:${aws:region}:${aws:accountId}:userpool/*
 
 plugins:
   - serverless-offline
 
 custom:
+  jwtIssuer:
+    local: local-issuer
+    dev:
+      Fn::Sub: https://cognito-idp.${AWS::Region}.amazonaws.com/${MetricsUserPool}
+    prod:
+      Fn::Sub: https://cognito-idp.${AWS::Region}.amazonaws.com/${MetricsUserPool}
+  jwtAudience:
+    local: local-client
+    dev:
+      Ref: MetricsUserPoolClient
+    prod:
+      Ref: MetricsUserPoolClient
   offlineIgnoreJwt:
     local: true
     dev: false
@@ -33,11 +70,24 @@ build:
     platform: node
 
 functions:
-  health:
-    handler: src/handlers/health.handler
-    events:
-      - httpApi:
-          path: /health
-          method: GET
+  - health:
+      handler: src/handlers/health.handler
+      events:
+        - httpApi:
+            path: /health
+            method: GET
+    postConfirmation:
+      handler: src/handlers/postConfirmation.handler
+    settings:
+      handler: src/handlers/settings.handler
+      events:
+        - httpApi:
+            path: /v1/settings
+            method: GET
+            authorizer:
+              name: cognitoJwt
+  - ${file(./functions.${sls:stage}.yml)}
 
-resources: ${file(./resources/dynamodb.yml)}
+resources:
+  - ${file(./resources/dynamodb.yml)}
+  - ${file(./resources/cognito.yml)}

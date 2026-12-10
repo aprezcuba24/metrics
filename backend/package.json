@@ -8,6 +8,7 @@
     "db:init": "tsx scripts/create-local-table.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1188.0",
     "@aws-sdk/client-dynamodb": "^3.750.0",
     "@aws-sdk/lib-dynamodb": "^3.750.0"
   },

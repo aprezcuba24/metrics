@@ -1,0 +1,57 @@
+Resources:
+  MetricsUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: metrics-${sls:stage}-users
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Schema:
+        - Name: tenantId
+          AttributeDataType: String
+          Mutable: true
+      LambdaConfig:
+        PostConfirmation:
+          Fn::GetAtt:
+            - PostConfirmationLambdaFunction
+            - Arn
+
+  PostConfirmationCognitoPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Fn::GetAtt:
+          - PostConfirmationLambdaFunction
+          - Arn
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn:
+        Fn::GetAtt:
+          - MetricsUserPool
+          - Arn
+
+  MetricsUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: metrics-${sls:stage}-web
+      UserPoolId:
+        Ref: MetricsUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      ReadAttributes:
+        - email
+        - email_verified
+        - custom:tenantId
+      WriteAttributes:
+        - email
+
+Outputs:
+  UserPoolId:
+    Value:
+      Ref: MetricsUserPool
+  UserPoolClientId:
+    Value:
+      Ref: MetricsUserPoolClient

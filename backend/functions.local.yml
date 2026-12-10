@@ -1,0 +1,6 @@
+localAuth:
+  handler: src/handlers/localAuth.handler
+  events:
+    - httpApi:
+        path: /local/auth
+        method: POST
