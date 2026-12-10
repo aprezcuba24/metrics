@@ -16,7 +16,9 @@ const DEFAULT_ENDPOINT = "http://localhost:8000";
 interface TableDefinitionFile {
   Resources: {
     MetricsTable: {
-      Properties: CreateTableCommandInput;
+      Properties: CreateTableCommandInput & {
+        TimeToLiveSpecification?: unknown;
+      };
     };
   };
 }
@@ -26,7 +28,8 @@ export function loadTableInput(stage = "local"): CreateTableCommandInput {
   const filePath = resolve(dir, "../resources/dynamodb.yml");
   const raw = readFileSync(filePath, "utf8");
   const parsed = parse(raw) as TableDefinitionFile;
-  const props = parsed.Resources.MetricsTable.Properties;
+  const { TimeToLiveSpecification: _ttl, ...props } =
+    parsed.Resources.MetricsTable.Properties;
 
   return {
     ...props,

@@ -82,7 +82,7 @@ flowchart LR
   - `TENANT#t / GOAL#g`: objetivo con nombre, tipo (`whatsapp_group | telegram | app`) y URL de destino (el enlace de invitación o la URL de la app).
   - `TENANT#t / MSG#m`: mensaje con título, texto, fecha de publicación y las listas de canales (`channelIds`) y objetivos (`goalIds`).
   - `TENANT#t / LINK#code`: enlace, uno por cada trío (mensaje, canal, objetivo). Tiene una copia de búsqueda `LINK#code / META` con el tenant, el mensaje, el canal, el objetivo, el tipo y la URL.
-  - `TENANT#t#LINK#code / CLICK#ts#id`, `VISIT#ts#id` y `CONV#ts#id`: eventos crudos con TTL de 90 días.
+  - `TENANT#t#LINK#code / CLICK#ts#id`, `PREVIEW#ts#id`, `VISIT#ts#id` y `CONV#ts#id`: eventos crudos con TTL de 90 días.
   - `TENANT#t#LINK#code / VISITOR#hash`: escritura condicional que sirve para contar visitantes únicos.
   - `TENANT#t / ATTR#visitorId`: el último `code` atribuido a ese visitante, para asignarle las conversiones posteriores.
   - `TENANT#t#LINK#code / STATS#TOTAL` y `STATS#H#yyyy-mm-ddThh`: contadores que se actualizan con `ADD`.
@@ -204,6 +204,9 @@ flowchart LR
 - **Borrado de mensaje con enlaces bloqueado con 409**: igual que con canales y objetivos. En la práctica, un mensaje con enlaces no se puede borrar.
 - **Cambio de objetivo**: si se cambia la URL de un objetivo, se propaga a sus enlaces (copia de búsqueda incluida). Cambiar el `type` de un objetivo en uso responde 409, para que un enlace corto no pase a ser `?mt=` ni al revés.
 - **URL base de los enlaces cortos**: viene de la variable de entorno `LINK_BASE_URL`. Hasta que exista el dominio propio, es el endpoint de la HTTP API.
+- **Enlace inactivo en redirección**: `GET /r/{code}` redirige con 302 y registra el clic con `active: false`, para no romper publicaciones ya hechas ni perder datos.
+- **Vistas previas como evento crudo propio**: se guardan como `PREVIEW#ts#id` (separadas de `CLICK#ts#id`) con TTL de 90 días.
+- **Código inexistente o de tipo `app` en `/r/{code}`**: responde 404, porque la redirección solo existe para objetivos de grupo.
 
 ## Glosario
 
@@ -241,7 +244,7 @@ flowchart LR
 - [x] **3.1. Diseño y layout.** Configuración de `shadcn/ui` y Tailwind v4, tema claro/oscuro/sistema y layout responsive con sidebar colapsable y pantalla de autenticación. [`03.1-diseno-layout.md`](03.1-diseno-layout.md).
 - [x] **4. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas. [`04-canales-objetivos-mensajes.md`](04-canales-objetivos-mensajes.md).
 - [x] **5. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos. [`05-generacion-enlaces.md`](05-generacion-enlaces.md).
-- [ ] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas.
+- [x] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas. [`06-redireccion-grupos.md`](06-redireccion-grupos.md).
 - [ ] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
 - [ ] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
 - [ ] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
@@ -249,4 +252,4 @@ flowchart LR
 
 ## Siguiente paso
 
-Abrir el **punto 6** con un plan corto en `docs/metricas/06-redireccion-grupos.md`.
+Abrir el **punto 7** con un plan corto en `docs/metricas/07-ingesta-script-app.md`.

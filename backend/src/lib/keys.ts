@@ -3,6 +3,8 @@ export const CHANNEL_PREFIX = "CHANNEL#";
 export const GOAL_PREFIX = "GOAL#";
 export const MESSAGE_PREFIX = "MSG#";
 export const LINK_PREFIX = "LINK#";
+export const CLICK_PREFIX = "CLICK#";
+export const PREVIEW_PREFIX = "PREVIEW#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -30,4 +32,16 @@ export function linkSk(code: string): string {
 
 export function linkLookupPk(code: string): string {
   return `${LINK_PREFIX}${code}`;
+}
+
+export function linkEventsPk(tenantId: string, code: string): string {
+  return `${tenantPk(tenantId)}#${linkSk(code)}`;
+}
+
+export function clickSk(ts: string, id: string): string {
+  return `${CLICK_PREFIX}${ts}#${id}`;
+}
+
+export function previewSk(ts: string, id: string): string {
+  return `${PREVIEW_PREFIX}${ts}#${id}`;
 }

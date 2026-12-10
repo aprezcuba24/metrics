@@ -1,4 +1,8 @@
-import { QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  GetCommand,
+  QueryCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { docClient, getTableName } from "../lib/dynamo.js";
 import {
   LINK_PREFIX,
@@ -23,6 +27,19 @@ function toLink(item: Record<string, unknown>): Link {
     createdAt: item.createdAt as string,
     updatedAt: item.updatedAt as string,
   };
+}
+
+export async function getLinkByCode(code: string): Promise<Link | null> {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: getTableName(),
+      Key: {
+        PK: linkLookupPk(code),
+        SK: META_SK,
+      },
+    }),
+  );
+  return result.Item ? toLink(result.Item) : null;
 }
 
 export async function putLink(link: Link): Promise<void> {

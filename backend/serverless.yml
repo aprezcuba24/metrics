@@ -91,6 +91,9 @@ functions:
           path: /health
           method: GET
       - httpApi:
+          path: /r/{code}
+          method: GET
+      - httpApi:
           path: /local/auth
           method: POST
       - httpApi:
