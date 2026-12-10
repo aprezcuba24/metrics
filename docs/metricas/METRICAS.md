@@ -212,6 +212,10 @@ flowchart LR
 - **Atribución en la ingesta**: una visita escribe `VISIT#` y `ATTR#visitorId` en una misma transacción; una conversión lee `ATTR#visitorId` y se guarda como `CONV#` bajo el `code` atribuido. Si no hay atribución previa, la conversión se descarta y responde 202 igualmente.
 - **Comprobación de `Origin` en `/v1/events`**: si la petición trae cabecera `Origin`, debe figurar en `allowedOrigins` del tenant (si no, 403). Si no trae `Origin` (peticiones desde móvil), se acepta.
 - **Validación de `code` en visitas**: en `POST /v1/events` con `type: "visit"`, el `code` debe pertenecer al tenant de la clave pública y ser de tipo `app`; en caso contrario responde 404.
+- **Idempotencia en la agregación**: cada evento se agrega en una `TransactWrite` que marca `aggregatedAt` en el evento crudo (condicional), crea `VISITOR#id` si aplica y suma a `STATS#TOTAL` y `STATS#H#yyyy-mm-ddThh`. Si ya estaba marcado se omite; si solo existe `VISITOR#id`, se reintenta sin sumar `uniqueVisitors`.
+- **Filtro del Stream de DynamoDB**: la Lambda `aggregate` se dispara solo en `INSERT` cuya `SK` empieza por `CLICK#`, `PREVIEW#`, `VISIT#` o `CONV#`, con `ReportBatchItemFailures` y reintentos acotados.
+- **TTL de 90 días en `VISITOR#`**: los registros de visitantes únicos expiran igual que los eventos crudos para evitar crecimiento indefinido.
+- **Lector de Streams local propio**: `backend/scripts/local-streams.ts` lee el Stream de DynamoDB Local con `@aws-sdk/client-dynamodb-streams` e invoca `handlers/aggregate.handler` dentro de `npm run dev`.
 
 ## Glosario
 
@@ -251,10 +255,10 @@ flowchart LR
 - [x] **5. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos. [`05-generacion-enlaces.md`](05-generacion-enlaces.md).
 - [x] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas. [`06-redireccion-grupos.md`](06-redireccion-grupos.md).
 - [x] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil. [`07-ingesta-script-app.md`](07-ingesta-script-app.md).
-- [ ] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
+- [x] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora. [`08-agregacion.md`](08-agregacion.md).
 - [ ] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
 - [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
 
 ## Siguiente paso
 
-Abrir el **punto 8** con un plan corto en `docs/metricas/08-agregacion.md`.
+Abrir el **punto 9** con un plan corto en `docs/metricas/09-panel-metricas.md`.

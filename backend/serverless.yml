@@ -118,6 +118,31 @@ functions:
             name: cognitoJwt
   postConfirmation:
     handler: src/handlers/postConfirmation.handler
+  aggregate:
+    handler: src/handlers/aggregate.handler
+    events:
+      - stream:
+          type: dynamodb
+          arn:
+            Fn::GetAtt:
+              - MetricsTable
+              - StreamArn
+          batchSize: 25
+          startingPosition: LATEST
+          functionResponseType: ReportBatchItemFailures
+          bisectBatchOnFunctionError: true
+          maximumRetryAttempts: 3
+          filterPatterns:
+            - eventName:
+                - INSERT
+              dynamodb:
+                Keys:
+                  SK:
+                    S:
+                      - prefix: CLICK#
+                      - prefix: PREVIEW#
+                      - prefix: VISIT#
+                      - prefix: CONV#
 
 resources:
   - ${file(./resources/dynamodb.yml)}

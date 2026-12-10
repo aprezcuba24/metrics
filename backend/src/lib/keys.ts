@@ -9,6 +9,10 @@ export const PREVIEW_PREFIX = "PREVIEW#";
 export const VISIT_PREFIX = "VISIT#";
 export const CONVERSION_PREFIX = "CONV#";
 export const ATTR_PREFIX = "ATTR#";
+export const VISITOR_PREFIX = "VISITOR#";
+export const STATS_PREFIX = "STATS#";
+export const STATS_TOTAL_SK = "STATS#TOTAL";
+export const STATS_HOUR_PREFIX = "STATS#H#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -64,4 +68,16 @@ export function conversionSk(ts: string, id: string): string {
 
 export function attributionSk(visitorId: string): string {
   return `${ATTR_PREFIX}${visitorId}`;
+}
+
+export function visitorSk(visitorKey: string): string {
+  return `${VISITOR_PREFIX}${visitorKey}`;
+}
+
+export function statsTotalSk(): string {
+  return STATS_TOTAL_SK;
+}
+
+export function statsHourSk(hour: string): string {
+  return `${STATS_HOUR_PREFIX}${hour}`;
 }

@@ -1,0 +1,159 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  aggregateEvent,
+  buildStatsIncrement,
+  hourBucket,
+} from "../../../backend/src/services/aggregate.js";
+import type { AggregatableEvent } from "../../../backend/src/types/stats.js";
+
+const mockApplyStatsIncrement = vi.fn();
+
+vi.mock("../../../backend/src/repositories/stats.js", () => ({
+  applyStatsIncrement: (...args: unknown[]) => mockApplyStatsIncrement(...args),
+}));
+
+const baseEvent = {
+  PK: "TENANT#t1#LINK#c1",
+  tenantId: "t1",
+  code: "c1",
+  messageId: "m1",
+  channelId: "ch1",
+  goalId: "g1",
+  ts: "2026-12-09T15:42:10.000Z",
+};
+
+describe("hourBucket", () => {
+  it("extrae yyyy-mm-ddThh en UTC", () => {
+    expect(hourBucket("2026-12-09T15:42:10.000Z")).toBe("2026-12-09T15");
+    expect(hourBucket("2026-12-09T10:00:00-05:00")).toBe("2026-12-09T15");
+  });
+});
+
+describe("buildStatsIncrement", () => {
+  it("construye incremento para click con visitorHash y firstEventAt", () => {
+    const event: AggregatableEvent = {
+      ...baseEvent,
+      SK: "CLICK#2026-12-09T15:42:10.000Z#e1",
+      type: "click",
+      goalType: "whatsapp_group",
+      visitorHash: "hash-1",
+      expiresAt: 1800000000,
+    };
+
+    const inc = buildStatsIncrement(event);
+    expect(inc.clicks).toBe(1);
+    expect(inc.previews).toBe(0);
+    expect(inc.visits).toBe(0);
+    expect(inc.conversions).toBe(0);
+    expect(inc.visitorKey).toBe("hash-1");
+    expect(inc.visitorExpiresAt).toBe(1800000000);
+    expect(inc.setsFirstEventAt).toBe(true);
+    expect(inc.hour).toBe("2026-12-09T15");
+  });
+
+  it("construye incremento para preview sin visitante ni firstEventAt", () => {
+    const event: AggregatableEvent = {
+      ...baseEvent,
+      SK: "PREVIEW#2026-12-09T15:42:10.000Z#e2",
+      type: "preview",
+      goalType: "telegram",
+      visitorHash: "hash-bot",
+    };
+
+    const inc = buildStatsIncrement(event);
+    expect(inc.previews).toBe(1);
+    expect(inc.visitorKey).toBeUndefined();
+    expect(inc.setsFirstEventAt).toBe(false);
+  });
+
+  it("construye incremento para visit con visitorId", () => {
+    const event: AggregatableEvent = {
+      ...baseEvent,
+      SK: "VISIT#2026-12-09T15:42:10.000Z#e3",
+      type: "visit",
+      goalType: "app",
+      visitorId: "vis-1",
+    };
+
+    const inc = buildStatsIncrement(event);
+    expect(inc.visits).toBe(1);
+    expect(inc.visitorKey).toBe("vis-1");
+    expect(inc.setsFirstEventAt).toBe(true);
+  });
+
+  it("construye incremento para conversion con valor", () => {
+    const event: AggregatableEvent = {
+      ...baseEvent,
+      SK: "CONV#2026-12-09T15:42:10.000Z#e4",
+      type: "conversion",
+      goalType: "app",
+      visitorId: "vis-1",
+      value: 49.5,
+    };
+
+    const inc = buildStatsIncrement(event);
+    expect(inc.conversions).toBe(1);
+    expect(inc.conversionValue).toBe(49.5);
+    expect(inc.visitorKey).toBeUndefined();
+    expect(inc.setsFirstEventAt).toBe(false);
+  });
+});
+
+describe("aggregateEvent", () => {
+  beforeEach(() => {
+    mockApplyStatsIncrement.mockReset();
+  });
+
+  it("aplica el incremento en el primer intento si el visitante es nuevo", async () => {
+    mockApplyStatsIncrement.mockResolvedValueOnce("applied");
+
+    const result = await aggregateEvent({
+      ...baseEvent,
+      SK: "CLICK#2026-12-09T15:42:10.000Z#e1",
+      type: "click",
+      goalType: "whatsapp_group",
+      visitorHash: "hash-1",
+    });
+
+    expect(result).toBe("applied");
+    expect(mockApplyStatsIncrement).toHaveBeenCalledTimes(1);
+    expect(mockApplyStatsIncrement).toHaveBeenCalledWith(
+      expect.objectContaining({ clicks: 1, visitorKey: "hash-1" }),
+      expect.objectContaining({ includeVisitor: true }),
+    );
+  });
+
+  it("omite el evento si ya estaba agregado", async () => {
+    mockApplyStatsIncrement.mockResolvedValueOnce("already_aggregated");
+
+    const result = await aggregateEvent({
+      ...baseEvent,
+      SK: "CLICK#2026-12-09T15:42:10.000Z#e1",
+      type: "click",
+      goalType: "whatsapp_group",
+      visitorHash: "hash-1",
+    });
+
+    expect(result).toBe("skipped");
+    expect(mockApplyStatsIncrement).toHaveBeenCalledTimes(1);
+  });
+
+  it("reintenta sin VISITOR si el visitante ya existía", async () => {
+    mockApplyStatsIncrement
+      .mockResolvedValueOnce("visitor_exists")
+      .mockResolvedValueOnce("applied");
+
+    const result = await aggregateEvent({
+      ...baseEvent,
+      SK: "VISIT#2026-12-09T15:42:10.000Z#e3",
+      type: "visit",
+      goalType: "app",
+      visitorId: "vis-1",
+    });
+
+    expect(result).toBe("applied");
+    expect(mockApplyStatsIncrement).toHaveBeenCalledTimes(2);
+    expect(mockApplyStatsIncrement.mock.calls[0][1].includeVisitor).toBe(true);
+    expect(mockApplyStatsIncrement.mock.calls[1][1].includeVisitor).toBe(false);
+  });
+});

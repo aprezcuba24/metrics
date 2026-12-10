@@ -7,6 +7,8 @@ import {
   DescribeTableCommand,
   ResourceInUseException,
   ResourceNotFoundException,
+  type StreamViewType,
+  UpdateTableCommand,
 } from "@aws-sdk/client-dynamodb";
 import { parse } from "yaml";
 import { createDynamoClient } from "../src/lib/dynamo";
@@ -16,8 +18,9 @@ const DEFAULT_ENDPOINT = "http://localhost:8000";
 interface TableDefinitionFile {
   Resources: {
     MetricsTable: {
-      Properties: CreateTableCommandInput & {
+      Properties: Omit<CreateTableCommandInput, "StreamSpecification"> & {
         TimeToLiveSpecification?: unknown;
+        StreamSpecification?: { StreamViewType: StreamViewType };
       };
     };
   };
@@ -28,11 +31,22 @@ export function loadTableInput(stage = "local"): CreateTableCommandInput {
   const filePath = resolve(dir, "../resources/dynamodb.yml");
   const raw = readFileSync(filePath, "utf8");
   const parsed = parse(raw) as TableDefinitionFile;
-  const { TimeToLiveSpecification: _ttl, ...props } =
-    parsed.Resources.MetricsTable.Properties;
+  const {
+    TimeToLiveSpecification: _ttl,
+    StreamSpecification: streamSpec,
+    ...props
+  } = parsed.Resources.MetricsTable.Properties;
 
   return {
     ...props,
+    ...(streamSpec
+      ? {
+          StreamSpecification: {
+            StreamEnabled: true,
+            StreamViewType: streamSpec.StreamViewType,
+          },
+        }
+      : {}),
     TableName: (props.TableName ?? "metrics-${sls:stage}").replace(
       "${sls:stage}",
       stage,
@@ -44,20 +58,25 @@ async function waitForDynamo(
   client: ReturnType<typeof createDynamoClient>,
   tableName: string,
   retries = 15,
-): Promise<boolean> {
+): Promise<{ exists: boolean; streamEnabled: boolean }> {
   for (let i = 0; i < retries; i++) {
     try {
-      await client.send(new DescribeTableCommand({ TableName: tableName }));
-      return true;
+      const res = await client.send(
+        new DescribeTableCommand({ TableName: tableName }),
+      );
+      return {
+        exists: true,
+        streamEnabled: Boolean(res.Table?.StreamSpecification?.StreamEnabled),
+      };
     } catch (err) {
       if (err instanceof ResourceNotFoundException) {
-        return false;
+        return { exists: false, streamEnabled: false };
       }
       if (i === retries - 1) throw err;
       await new Promise((r) => setTimeout(r, 500));
     }
   }
-  return false;
+  return { exists: false, streamEnabled: false };
 }
 
 export async function ensureLocalTable(options?: {
@@ -71,8 +90,16 @@ export async function ensureLocalTable(options?: {
   const tableName = input.TableName!;
   const client = createDynamoClient(endpoint);
 
-  const exists = await waitForDynamo(client, tableName);
-  if (exists) {
+  const status = await waitForDynamo(client, tableName);
+  if (status.exists) {
+    if (!status.streamEnabled && input.StreamSpecification) {
+      await client.send(
+        new UpdateTableCommand({
+          TableName: tableName,
+          StreamSpecification: input.StreamSpecification,
+        }),
+      );
+    }
     return tableName;
   }
 
