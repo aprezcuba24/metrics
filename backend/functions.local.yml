@@ -1,5 +1,5 @@
 localAuth:
-  handler: src/handlers/localAuth.handler
+  handler: src/main.handler
   events:
     - httpApi:
         path: /local/auth

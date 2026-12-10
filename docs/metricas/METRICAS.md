@@ -122,12 +122,15 @@ app/
   tsconfig.base.json
   docs/metricas/              # plan general, planes por punto y contrato de integración
   backend/
-    serverless.yml
+    serverless.yml            # Lambda HTTP única (main) con httpApi comodín + trigger postConfirmation
     src/
-      handlers/               # entrada Lambda: parsea, llama a un servicio y responde
+      app.ts                  # aplicación Hono: rutas, middleware de tenant, onError y notFound
+      main.ts                 # entrypoint Lambda: handle(app) con @hono/aws-lambda
+      routes/                 # routers Hono por recurso (health, settings, channels, goals, messages, localAuth)
+      handlers/               # triggers no-HTTP (postConfirmation de Cognito)
       services/               # lógica de negocio por dominio (tenants, channels, goals, messages, links, events, stats)
       repositories/           # acceso a DynamoDB por entidad; ningún otro sitio usa el cliente
-      lib/                    # helpers compartidos: http (respuestas y errores), dynamo, keys, validation, ids, hash, time
+      lib/                    # helpers compartidos: http (errores y parseBody), auth, dynamo, keys, ids
       types/                  # tipos de dominio y esquemas de validación
   frontend/
     src/
@@ -152,8 +155,8 @@ app/
 ```mermaid
 flowchart LR
   subgraph back [backend]
-    handlers --> services --> repositories --> dynamoLib[lib/dynamo]
-    handlers --> httpLib[lib/http]
+    main["main (Hono)"] --> routes --> services --> repositories --> dynamoLib[lib/dynamo]
+    routes --> httpLib[lib/http]
     services --> libHelpers[lib]
   end
   subgraph front [frontend]
@@ -166,7 +169,7 @@ flowchart LR
 
 - **Funciones cortas y de una sola responsabilidad**: orientativamente, menos de 30 líneas. Si crece, se extrae a un helper o a un servicio.
 - **Nada de código repetido**: lo que aparece dos veces va a `lib/` (si es una utilidad) o a `services/` (si es una regla de negocio).
-- **Handlers finos**: sin lógica de negocio ni acceso directo a DynamoDB.
+- **Rutas finas (Lambda HTTP única con Hono)**: todas las rutas HTTP pasan por `main` (`@hono/aws-lambda`) y los routers en `src/routes/` solo parsean, llaman a un servicio y responden, sin lógica de negocio ni acceso directo a DynamoDB. `postConfirmation` queda como Lambda aparte en `src/handlers/`.
 - **Claves de DynamoDB**: se construyen solo en `lib/keys.ts`, para no repetir `TENANT#...` a mano.
 - **Primero el componente genérico**: si un componente de UI puede ser genérico, va a `components/ui` y recibe datos por props, sin llamar a la API.
 - **Páginas como envoltorios**: solo componen componentes y pasan lo que devuelve un hook. Toda la lógica vive en `hooks/`.

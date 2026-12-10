@@ -1,0 +1,45 @@
+import { Hono } from "hono";
+import type { LambdaEvent } from "@hono/aws-lambda";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { getTenantId } from "./lib/auth.js";
+import { HttpError } from "./lib/http.js";
+import { channelsRoutes } from "./routes/channels.js";
+import { goalsRoutes } from "./routes/goals.js";
+import { healthRoutes } from "./routes/health.js";
+import { localAuthRoutes } from "./routes/localAuth.js";
+import { messagesRoutes } from "./routes/messages.js";
+import { settingsRoutes } from "./routes/settings.js";
+
+export type AppEnv = {
+  Bindings: { event?: LambdaEvent };
+  Variables: { tenantId: string };
+};
+
+export const app = new Hono<AppEnv>();
+
+app.onError((err, c) => {
+  if (err instanceof HttpError) {
+    return c.json({ error: err.message }, err.statusCode as ContentfulStatusCode);
+  }
+  console.error("Unhandled error", err);
+  return c.json({ error: "Internal server error" }, 500);
+});
+
+app.notFound((c) => c.json({ error: "Ruta no encontrada" }, 404));
+
+app.route("/health", healthRoutes);
+
+if (process.env.STAGE === "local") {
+  app.route("/local/auth", localAuthRoutes);
+}
+
+app.use("/v1/*", async (c, next) => {
+  const tenantId = getTenantId(c.env?.event);
+  c.set("tenantId", tenantId);
+  await next();
+});
+
+app.route("/v1/settings", settingsRoutes);
+app.route("/v1/channels", channelsRoutes);
+app.route("/v1/goals", goalsRoutes);
+app.route("/v1/messages", messagesRoutes);

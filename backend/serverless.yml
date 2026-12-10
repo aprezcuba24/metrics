@@ -73,107 +73,22 @@ build:
     platform: node
 
 functions:
-  - health:
-      handler: src/handlers/health.handler
-      events:
-        - httpApi:
-            path: /health
-            method: GET
-    postConfirmation:
-      handler: src/handlers/postConfirmation.handler
-    settings:
-      handler: src/handlers/settings.handler
-      events:
-        - httpApi:
-            path: /v1/settings
-            method: GET
-            authorizer:
-              name: cognitoJwt
-    channels:
-      handler: src/handlers/channels.handler
-      events:
-        - httpApi:
-            path: /v1/channels
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/channels
-            method: POST
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/channels/{id}
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/channels/{id}
-            method: PUT
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/channels/{id}
-            method: DELETE
-            authorizer:
-              name: cognitoJwt
-    goals:
-      handler: src/handlers/goals.handler
-      events:
-        - httpApi:
-            path: /v1/goals
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/goals
-            method: POST
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/goals/{id}
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/goals/{id}
-            method: PUT
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/goals/{id}
-            method: DELETE
-            authorizer:
-              name: cognitoJwt
-    messages:
-      handler: src/handlers/messages.handler
-      events:
-        - httpApi:
-            path: /v1/messages
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/messages
-            method: POST
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/messages/{id}
-            method: GET
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/messages/{id}
-            method: PUT
-            authorizer:
-              name: cognitoJwt
-        - httpApi:
-            path: /v1/messages/{id}
-            method: DELETE
-            authorizer:
-              name: cognitoJwt
-  - ${file(./functions.${sls:stage}.yml)}
+  main:
+    handler: src/main.handler
+    events:
+      - httpApi:
+          path: /health
+          method: GET
+      - httpApi:
+          path: /local/auth
+          method: POST
+      - httpApi:
+          path: /v1/{proxy+}
+          method: ANY
+          authorizer:
+            name: cognitoJwt
+  postConfirmation:
+    handler: src/handlers/postConfirmation.handler
 
 resources:
   - ${file(./resources/dynamodb.yml)}

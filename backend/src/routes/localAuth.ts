@@ -1,5 +1,5 @@
-import type { APIGatewayProxyEventV2 } from "aws-lambda";
-import { HttpError, ok, withErrors } from "../lib/http.js";
+import { Hono } from "hono";
+import { HttpError } from "../lib/http.js";
 import { signLocalJwt } from "../lib/localJwt.js";
 import { getOrCreateLocalTenant } from "../services/tenants.js";
 
@@ -27,12 +27,14 @@ function parseEmail(rawBody?: string): string {
   return email;
 }
 
-export const handler = withErrors<APIGatewayProxyEventV2>(async (event) => {
-  const email = parseEmail(event.body);
+export const localAuthRoutes = new Hono();
+
+localAuthRoutes.post("/", async (c) => {
+  const email = parseEmail(await c.req.text());
   const tenant = await getOrCreateLocalTenant(email);
   const idToken = signLocalJwt({ email, tenantId: tenant.tenantId });
 
-  return ok({
+  return c.json({
     idToken,
     email,
     tenantId: tenant.tenantId,

@@ -1,24 +1,25 @@
-import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { handler } from "../../../backend/src/handlers/settings.js";
+import { app } from "../../../backend/src/app.js";
 import * as tenantsService from "../../../backend/src/services/tenants.js";
 
 vi.mock("../../../backend/src/services/tenants.js");
 
-function makeEvent(claims?: Record<string, string>) {
+function makeEnv(claims?: Record<string, string>) {
   return {
-    requestContext: {
-      authorizer: {
-        jwt: {
-          claims: claims ?? {},
-          scopes: [],
+    event: {
+      requestContext: {
+        authorizer: {
+          jwt: {
+            claims: claims ?? {},
+            scopes: [],
+          },
         },
       },
     },
-  } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
+  };
 }
 
-describe("settings handler", () => {
+describe("settings route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -33,17 +34,21 @@ describe("settings handler", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     });
 
-    const response = await handler(makeEvent({ "custom:tenantId": "t-1" }));
+    const response = await app.request(
+      "/v1/settings",
+      undefined,
+      makeEnv({ "custom:tenantId": "t-1" }),
+    );
 
-    expect(response.statusCode).toBe(200);
-    expect(JSON.parse(response.body as string)).toMatchObject({
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
       tenantId: "t-1",
       publicKey: "pk_123",
     });
   });
 
   it("devuelve 401 si no hay custom:tenantId en el JWT", async () => {
-    const response = await handler(makeEvent({}));
-    expect(response.statusCode).toBe(401);
+    const response = await app.request("/v1/settings", undefined, makeEnv({}));
+    expect(response.status).toBe(401);
   });
 });
