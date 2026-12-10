@@ -114,6 +114,65 @@ flowchart LR
   - Invitar usuarios a un tenant y roles.
   - Exportación a CSV.
 
+### Estructura de carpetas y responsabilidades
+
+```text
+app/
+  package.json                # workspaces y scripts comunes
+  tsconfig.base.json
+  docs/metricas/              # plan general, planes por punto y contrato de integración
+  backend/
+    serverless.yml
+    src/
+      handlers/               # entrada Lambda: parsea, llama a un servicio y responde
+      services/               # lógica de negocio por dominio (tenants, channels, goals, messages, links, events, stats)
+      repositories/           # acceso a DynamoDB por entidad; ningún otro sitio usa el cliente
+      lib/                    # helpers compartidos: http (respuestas y errores), dynamo, keys, validation, ids, hash, time
+      types/                  # tipos de dominio y esquemas de validación
+  frontend/
+    src/
+      pages/                  # envoltorios: componen componentes y llaman a un hook, sin lógica
+      components/ui/          # genéricos y reutilizables: Button, Input, Select, Table, Modal, Card, KpiCard, Chart, EmptyState
+      components/<dominio>/   # componentes de dominio construidos con los de ui (ChannelForm, LinksTable...)
+      hooks/                  # toda la lógica: estado, efectos y llamadas (useChannels, useMessageStats, useAuth...)
+      services/api/           # cliente HTTP y una función por endpoint
+      lib/                    # formateadores y utilidades puras
+      types/
+  sdk-web/
+    src/
+      index.ts                # API pública (mt.track) y visita automática
+      visitor.ts              # generar y guardar el visitorId
+      transport.ts            # envío de eventos a /v1/events
+      config.ts               # lectura de data-key y de la URL
+  tests/
+    backend/                  # espejo de backend/src/ (*.test.ts)
+    frontend/                 # espejo de frontend/src/ (*.test.ts / *.test.tsx)
+```
+
+```mermaid
+flowchart LR
+  subgraph back [backend]
+    handlers --> services --> repositories --> dynamoLib[lib/dynamo]
+    handlers --> httpLib[lib/http]
+    services --> libHelpers[lib]
+  end
+  subgraph front [frontend]
+    pages --> domainComponents[components/dominio] --> uiComponents[components/ui]
+    pages --> hooks --> apiServices[services/api]
+  end
+```
+
+### Convenciones de código
+
+- **Funciones cortas y de una sola responsabilidad**: orientativamente, menos de 30 líneas. Si crece, se extrae a un helper o a un servicio.
+- **Nada de código repetido**: lo que aparece dos veces va a `lib/` (si es una utilidad) o a `services/` (si es una regla de negocio).
+- **Handlers finos**: sin lógica de negocio ni acceso directo a DynamoDB.
+- **Claves de DynamoDB**: se construyen solo en `lib/keys.ts`, para no repetir `TENANT#...` a mano.
+- **Primero el componente genérico**: si un componente de UI puede ser genérico, va a `components/ui` y recibe datos por props, sin llamar a la API.
+- **Páginas como envoltorios**: solo componen componentes y pasan lo que devuelve un hook. Toda la lógica vive en `hooks/`.
+- **Llamadas a la API**: los componentes no llaman a `fetch`; solo los servicios de `services/api` lo hacen, y los hooks los usan.
+- **Tests**: viven en `tests/backend/` y `tests/frontend/`, replicando la misma estructura de carpetas que el archivo que prueban, y cubren servicios, helpers y hooks.
+
 ## Decisiones cerradas
 
 - **Canal de publicación y objetivo son entidades distintas**: un mensaje se publica en uno o varios canales y apunta a uno o varios objetivos.
@@ -129,6 +188,7 @@ flowchart LR
 - **Tabla única de DynamoDB**: todos los patrones de acceso son por tenant, enlace, mensaje o visitante.
 - **Las vistas previas de bots se separan de los clics** en la redirección.
 - **HTTP API (API Gateway v2) con autorizador JWT**: es más barata y más sencilla que la REST API.
+- **Capas finas, helpers compartidos y UI genérica**: en el backend los handlers delegan en servicios y repositorios; en el frontend las páginas son envoltorios, la lógica vive en hooks y se priorizan componentes genéricos en `components/ui`. Todo se mantiene en funciones cortas y sin duplicación.
 
 ## Glosario
 
@@ -160,7 +220,7 @@ flowchart LR
 ## Checklist
 
 - [x] **0. Este documento.** `docs/metricas/METRICAS.md`.
-- [ ] **1. Esqueleto.** Crear `backend/` (Serverless, TypeScript, tabla DynamoDB, health check), `frontend/` (Vite y React) y `sdk-web/` vacío, y hacer un despliegue en `dev`.
+- [x] **1. Esqueleto.** Crear `backend/` (Serverless, TypeScript, tabla DynamoDB, health check), `frontend/` (Vite y React) y `sdk-web/` vacío, y validar con `serverless package` (sin desplegar). [`01-esqueleto.md`](01-esqueleto.md).
 - [ ] **2. Autenticación multi-tenant.** Cognito, trigger PostConfirmation que crea el tenant (con sal y clave pública), autorizador JWT, y login y registro en el frontend.
 - [ ] **3. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas.
 - [ ] **4. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos.
@@ -168,8 +228,8 @@ flowchart LR
 - [ ] **6. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
 - [ ] **7. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
 - [ ] **8. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
-- [ ] **9. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront y desplegar el stage `prod`.
+- [ ] **9. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
 
 ## Siguiente paso
 
-Abrir el **punto 1** con un plan corto en `docs/metricas/01-esqueleto.md`.
+Abrir el **punto 2** con un plan corto en `docs/metricas/02-autenticacion.md`.

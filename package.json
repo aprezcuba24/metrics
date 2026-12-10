@@ -1,0 +1,14 @@
+{
+  "name": "metrics-app",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "sdk-web"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run"
+  }
+}
