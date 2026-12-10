@@ -6,9 +6,12 @@ import { AuthLayout } from "@/components/layout/AuthLayout";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
+import { ChannelsPage } from "@/pages/ChannelsPage";
 import { ConfirmPage } from "@/pages/ConfirmPage";
+import { GoalsPage } from "@/pages/GoalsPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
+import { MessagesPage } from "@/pages/MessagesPage";
 import { SignUpPage } from "@/pages/SignUpPage";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -49,6 +52,9 @@ export function App() {
                 }
               >
                 <Route path="/" element={<HomePage />} />
+                <Route path="/messages" element={<MessagesPage />} />
+                <Route path="/channels" element={<ChannelsPage />} />
+                <Route path="/goals" element={<GoalsPage />} />
               </Route>
             </Routes>
           </BrowserRouter>

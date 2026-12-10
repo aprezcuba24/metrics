@@ -2,6 +2,7 @@ import type {
   APIGatewayProxyEventV2,
   APIGatewayProxyStructuredResultV2,
 } from "aws-lambda";
+import type { ZodType } from "zod";
 
 const JSON_HEADERS = {
   "content-type": "application/json",
@@ -17,6 +18,50 @@ export class HttpError extends Error {
   }
 }
 
+export function notFound(message = "Recurso no encontrado"): HttpError {
+  return new HttpError(404, message);
+}
+
+export function conflict(message: string): HttpError {
+  return new HttpError(409, message);
+}
+
+export function parseBody<T>(
+  event: Pick<APIGatewayProxyEventV2, "body">,
+  schema: ZodType<T>,
+): T {
+  if (!event.body) {
+    throw new HttpError(400, "Cuerpo de petición requerido");
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(event.body);
+  } catch {
+    throw new HttpError(400, "JSON inválido");
+  }
+
+  const result = schema.safeParse(parsed);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const path = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    throw new HttpError(400, `${path}${issue?.message ?? "Datos inválidos"}`);
+  }
+
+  return result.data;
+}
+
+export function requirePathParam(
+  event: Pick<APIGatewayProxyEventV2, "pathParameters">,
+  name: string,
+): string {
+  const value = event.pathParameters?.[name];
+  if (!value) {
+    throw new HttpError(400, `Parámetro ${name} requerido`);
+  }
+  return value;
+}
+
 export function ok<T>(
   body: T,
   statusCode = 200,
@@ -26,6 +71,10 @@ export function ok<T>(
     headers: JSON_HEADERS,
     body: JSON.stringify(body),
   };
+}
+
+export function noContent(): APIGatewayProxyStructuredResultV2 {
+  return { statusCode: 204 };
 }
 
 export function error(

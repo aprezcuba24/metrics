@@ -4,6 +4,10 @@ export function newTenantId(): string {
   return randomUUID();
 }
 
+export function newEntityId(): string {
+  return randomUUID();
+}
+
 export function newSalt(): string {
   return randomBytes(32).toString("hex");
 }

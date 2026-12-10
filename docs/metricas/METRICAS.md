@@ -80,7 +80,7 @@ flowchart LR
   - `TENANT#t / META`: datos de la organización, la sal, la clave pública de la app y los orígenes web permitidos.
   - `TENANT#t / CHANNEL#c`: canal de publicación con nombre, red (`facebook | instagram | x | whatsapp | telegram | other`) y tamaño de audiencia.
   - `TENANT#t / GOAL#g`: objetivo con nombre, tipo (`whatsapp_group | telegram | app`) y URL de destino (el enlace de invitación o la URL de la app).
-  - `TENANT#t / MSG#m`: mensaje con título, texto, fecha de publicación y la lista de objetivos (`goalIds`).
+  - `TENANT#t / MSG#m`: mensaje con título, texto, fecha de publicación y las listas de canales (`channelIds`) y objetivos (`goalIds`).
   - `TENANT#t / LINK#code`: enlace, uno por cada trío (mensaje, canal, objetivo). Tiene una copia de búsqueda `LINK#code / META` con el tenant, el mensaje, el canal, el objetivo, el tipo y la URL.
   - `TENANT#t#LINK#code / CLICK#ts#id`, `VISIT#ts#id` y `CONV#ts#id`: eventos crudos con TTL de 90 días.
   - `TENANT#t#LINK#code / VISITOR#hash`: escritura condicional que sirve para contar visitantes únicos.
@@ -194,6 +194,9 @@ flowchart LR
 - **Modo de autenticación falso en el stage `local`**: un endpoint `POST /local/auth` registrado solo en `local` reutiliza `services/tenants` y devuelve un JWT sin firmar; el frontend elige entre Amplify (`cognito`) y el adaptador local según `VITE_AUTH_MODE`.
 - **ID token en el autorizador JWT**: se envía el ID token de Cognito (no el access token) porque es el que incluye el atributo personalizado `custom:tenantId`.
 - **UI con shadcn/ui + Tailwind v4; tema claro/oscuro/sistema persistido en localStorage**: base de componentes accesibles y personalizables con soporte nativo de modo oscuro sin parpadeo inicial.
+- **Los canales se eligen en el mensaje**: el mensaje guarda `channelIds` además de `goalIds`, de modo que el punto 5 genera los enlaces a partir de `channelIds × goalIds` sin volver a preguntar.
+- **Borrado bloqueado con 409**: borrar un canal u objetivo referenciado por algún mensaje responde `409 Conflict` para no dejar mensajes ni enlaces huérfanos.
+- **Validación con zod en el backend**: los esquemas de entrada viven junto a los tipos en `backend/src/types/` y se validan en los handlers con `parseBody`.
 
 ## Glosario
 
@@ -229,7 +232,7 @@ flowchart LR
 - [x] **2. Entorno local.** Ejecutar la API con `serverless-offline`, DynamoDB Local en Docker, cliente compartido `lib/dynamo`, script de creación de tabla, scripts de arranque y tests de integración. [`02-entorno-local.md`](02-entorno-local.md).
 - [x] **3. Autenticación multi-tenant.** Cognito, trigger PostConfirmation que crea el tenant (con sal y clave pública), autorizador JWT, y login y registro en el frontend. [`03-autenticacion.md`](03-autenticacion.md).
 - [x] **3.1. Diseño y layout.** Configuración de `shadcn/ui` y Tailwind v4, tema claro/oscuro/sistema y layout responsive con sidebar colapsable y pantalla de autenticación. [`03.1-diseno-layout.md`](03.1-diseno-layout.md).
-- [ ] **4. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas.
+- [x] **4. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas. [`04-canales-objetivos-mensajes.md`](04-canales-objetivos-mensajes.md).
 - [ ] **5. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos.
 - [ ] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas.
 - [ ] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
@@ -239,4 +242,4 @@ flowchart LR
 
 ## Siguiente paso
 
-Abrir el **punto 4** con un plan corto en `docs/metricas/04-canales-objetivos-mensajes.md`.
+Abrir el **punto 5** con un plan corto en `docs/metricas/05-generacion-enlaces.md`.
