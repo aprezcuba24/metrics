@@ -189,6 +189,8 @@ flowchart LR
 - **Las vistas previas de bots se separan de los clics** en la redirección.
 - **HTTP API (API Gateway v2) con autorizador JWT**: es más barata y más sencilla que la REST API.
 - **Capas finas, helpers compartidos y UI genérica**: en el backend los handlers delegan en servicios y repositorios; en el frontend las páginas son envoltorios, la lógica vive en hooks y se priorizan componentes genéricos en `components/ui`. Todo se mantiene en funciones cortas y sin duplicación.
+- **Entorno local con serverless-offline y DynamoDB Local**: no requiere cuenta de AWS ni coste, y reutiliza los handlers y el `serverless.yml` reales. Se descartó LocalStack porque HTTP API v2 y Cognito son de pago.
+- **JWT sin verificar en el stage `local`**: el `tenantId` sigue saliendo del token. El invariante se mantiene; solo se omite la verificación de la firma en local.
 
 ## Glosario
 
@@ -221,15 +223,16 @@ flowchart LR
 
 - [x] **0. Este documento.** `docs/metricas/METRICAS.md`.
 - [x] **1. Esqueleto.** Crear `backend/` (Serverless, TypeScript, tabla DynamoDB, health check), `frontend/` (Vite y React) y `sdk-web/` vacío, y validar con `serverless package` (sin desplegar). [`01-esqueleto.md`](01-esqueleto.md).
-- [ ] **2. Autenticación multi-tenant.** Cognito, trigger PostConfirmation que crea el tenant (con sal y clave pública), autorizador JWT, y login y registro en el frontend.
-- [ ] **3. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas.
-- [ ] **4. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos.
-- [ ] **5. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas.
-- [ ] **6. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
-- [ ] **7. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
-- [ ] **8. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
-- [ ] **9. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
+- [x] **2. Entorno local.** Ejecutar la API con `serverless-offline`, DynamoDB Local en Docker, cliente compartido `lib/dynamo`, script de creación de tabla, scripts de arranque y tests de integración. [`02-entorno-local.md`](02-entorno-local.md).
+- [ ] **3. Autenticación multi-tenant.** Cognito, trigger PostConfirmation que crea el tenant (con sal y clave pública), autorizador JWT, y login y registro en el frontend.
+- [ ] **4. Canales, objetivos y mensajes.** API para crear, leer, actualizar y borrar canales, objetivos y mensajes (con varios objetivos por mensaje), más sus pantallas.
+- [ ] **5. Generación de enlaces.** Un enlace por cada trío (mensaje, canal, objetivo): corto si el objetivo es un grupo, directo con `mt` si es la app. Pantalla para copiarlos.
+- [ ] **6. Redirección de grupos.** `GET /r/{code}`, registro de clics y separación de las vistas previas.
+- [ ] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil.
+- [ ] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora.
+- [ ] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo.
+- [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, primer despliegue de `dev` y desplegar el stage `prod`.
 
 ## Siguiente paso
 
-Abrir el **punto 2** con un plan corto en `docs/metricas/02-autenticacion.md`.
+Abrir el **punto 3** con un plan corto en `docs/metricas/03-autenticacion.md`.

@@ -9,7 +9,20 @@ provider:
     name: ${param:deploymentBucket, 'metrics-deployments-${sls:stage}'}
   environment:
     STAGE: ${sls:stage}
-    TABLE_NAME: !Ref MetricsTable
+    TABLE_NAME: metrics-${sls:stage}
+    DYNAMODB_ENDPOINT: ${env:DYNAMODB_ENDPOINT, ''}
+
+plugins:
+  - serverless-offline
+
+custom:
+  offlineIgnoreJwt:
+    local: true
+    dev: false
+    prod: false
+  serverless-offline:
+    httpPort: 3000
+    ignoreJWTSignature: ${self:custom.offlineIgnoreJwt.${sls:stage}, false}
 
 build:
   esbuild:
@@ -27,20 +40,4 @@ functions:
           path: /health
           method: GET
 
-resources:
-  Resources:
-    MetricsTable:
-      Type: AWS::DynamoDB::Table
-      Properties:
-        TableName: metrics-${sls:stage}
-        BillingMode: PAY_PER_REQUEST
-        AttributeDefinitions:
-          - AttributeName: PK
-            AttributeType: S
-          - AttributeName: SK
-            AttributeType: S
-        KeySchema:
-          - AttributeName: PK
-            KeyType: HASH
-          - AttributeName: SK
-            KeyType: RANGE
+resources: ${file(./resources/dynamodb.yml)}

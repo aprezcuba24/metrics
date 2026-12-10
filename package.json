@@ -9,6 +9,14 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "dev:db": "(docker compose version >/dev/null 2>&1 && docker compose up -d dynamodb || docker-compose up -d dynamodb) && npm run db:init -w backend",
+    "dev:api": "cd backend && DYNAMODB_ENDPOINT=http://localhost:8000 npx serverless offline --stage local",
+    "dev:web": "npm run dev -w frontend",
+    "dev": "npm run dev:db && concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   }
 }
