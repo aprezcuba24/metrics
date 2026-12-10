@@ -1,8 +1,14 @@
 import { Link, useNavigate } from "react-router-dom";
-import { SignUpForm } from "../components/auth/SignUpForm";
-import { Card } from "../components/ui/Card";
-import { PageHeader } from "../components/ui/PageHeader";
-import { useAuth } from "../hooks/useAuth";
+import { SignUpForm } from "@/components/auth/SignUpForm";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { useAuth } from "@/hooks/useAuth";
 
 export function SignUpPage() {
   const { signUp } = useAuth();
@@ -18,14 +24,27 @@ export function SignUpPage() {
   }
 
   return (
-    <main>
-      <PageHeader title="Crear cuenta" />
-      <Card>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl">Crear cuenta</CardTitle>
+        <CardDescription>
+          Registra tu organización para empezar a medir tus mensajes
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
         <SignUpForm onSubmit={handleSignUp} />
+      </CardContent>
+      <CardFooter className="justify-center text-sm text-muted-foreground">
         <p>
-          ¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link>
+          ¿Ya tienes cuenta?{" "}
+          <Link
+            to="/login"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Inicia sesión
+          </Link>
         </p>
-      </Card>
-    </main>
+      </CardFooter>
+    </Card>
   );
 }

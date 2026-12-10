@@ -1,7 +1,8 @@
+import { Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button } from "../ui/Button";
-import { FormError } from "../ui/FormError";
-import { Input } from "../ui/Input";
+import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/FormError";
+import { FormField } from "@/components/ui/FormField";
 
 interface ConfirmFormProps {
   initialEmail?: string;
@@ -31,25 +32,30 @@ export function ConfirmForm({
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <Input
+    <form onSubmit={handleSubmit} className="grid gap-4">
+      <FormField
         id="confirm-email"
         label="Correo electrónico"
         type="email"
+        autoComplete="email"
+        placeholder="tu@organizacion.com"
         required
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
-      <Input
+      <FormField
         id="confirm-code"
         label="Código de verificación"
         type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
         required
         value={code}
         onChange={(e) => setCode(e.target.value)}
       />
       <FormError message={error} />
-      <Button type="submit" disabled={submitting}>
+      <Button type="submit" className="w-full" disabled={submitting}>
+        {submitting && <Loader2 className="size-4 animate-spin" />}
         {submitting ? "Confirmando..." : "Confirmar"}
       </Button>
     </form>

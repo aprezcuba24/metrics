@@ -1,8 +1,14 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ConfirmForm } from "../components/auth/ConfirmForm";
-import { Card } from "../components/ui/Card";
-import { PageHeader } from "../components/ui/PageHeader";
-import { useAuth } from "../hooks/useAuth";
+import { ConfirmForm } from "@/components/auth/ConfirmForm";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { useAuth } from "@/hooks/useAuth";
 
 export function ConfirmPage() {
   const { confirm } = useAuth();
@@ -17,14 +23,24 @@ export function ConfirmPage() {
   }
 
   return (
-    <main>
-      <PageHeader title="Confirmar cuenta" />
-      <Card>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl">Confirmar cuenta</CardTitle>
+        <CardDescription>
+          Introduce el código que te hemos enviado por correo
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
         <ConfirmForm initialEmail={initialEmail} onSubmit={handleConfirm} />
-        <p>
-          <Link to="/login">Volver al inicio de sesión</Link>
-        </p>
-      </Card>
-    </main>
+      </CardContent>
+      <CardFooter className="justify-center text-sm text-muted-foreground">
+        <Link
+          to="/login"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Volver al inicio de sesión
+        </Link>
+      </CardFooter>
+    </Card>
   );
 }
