@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { parseBody } from "../lib/http.js";
+import { listMessageLinks } from "../services/links.js";
 import {
   createTenantMessage,
   deleteTenantMessage,
@@ -20,6 +21,11 @@ messagesRoutes.post("/", async (c) => {
   const tenantId = c.get("tenantId");
   const input = parseBody(await c.req.text(), createMessageSchema);
   return c.json(await createTenantMessage(tenantId, input), 201);
+});
+
+messagesRoutes.get("/:id/links", async (c) => {
+  const tenantId = c.get("tenantId");
+  return c.json({ items: await listMessageLinks(tenantId, c.req.param("id")) });
 });
 
 messagesRoutes.get("/:id", async (c) => {

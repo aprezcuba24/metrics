@@ -78,18 +78,45 @@ describe("CRUD integración multi-tenant", () => {
     });
     expect(blocked.status).toBe(409);
 
-    // Tras borrar el mensaje, se puede borrar canal y objetivo
+    // No se puede borrar un mensaje que ya tiene enlaces generados
     expect(
       (await api(tokenA, `/v1/messages/${msg.body.id}`, { method: "DELETE" }))
         .status,
-    ).toBe(204);
+    ).toBe(409);
+
+    // Un canal y un objetivo sin uso sí se pueden borrar
+    const unusedCh = await api<{ id: string }>(tokenA, "/v1/channels", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Canal temporal",
+        network: "other",
+        audienceSize: 10,
+      }),
+    });
+    expect(unusedCh.status).toBe(201);
     expect(
-      (await api(tokenA, `/v1/channels/${ch.body.id}`, { method: "DELETE" }))
-        .status,
+      (
+        await api(tokenA, `/v1/channels/${unusedCh.body.id}`, {
+          method: "DELETE",
+        })
+      ).status,
     ).toBe(204);
+
+    const unusedGoal = await api<{ id: string }>(tokenA, "/v1/goals", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Objetivo temporal",
+        type: "app",
+        url: "https://miapp.com/temp",
+      }),
+    });
+    expect(unusedGoal.status).toBe(201);
     expect(
-      (await api(tokenA, `/v1/goals/${goal.body.id}`, { method: "DELETE" }))
-        .status,
+      (
+        await api(tokenA, `/v1/goals/${unusedGoal.body.id}`, {
+          method: "DELETE",
+        })
+      ).status,
     ).toBe(204);
   });
 });

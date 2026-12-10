@@ -1,4 +1,4 @@
-import { notFound } from "../lib/http.js";
+import { conflict, notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
 import {
   deleteGoal,
@@ -7,11 +7,13 @@ import {
   putGoal,
   updateGoal,
 } from "../repositories/goals.js";
+import { listLinksByGoal } from "../repositories/links.js";
 import type {
   CreateGoalInput,
   Goal,
   UpdateGoalInput,
 } from "../types/goal.js";
+import { propagateGoalTarget } from "./links.js";
 import { assertNotReferenced } from "./references.js";
 
 export async function listTenantGoals(tenantId: string): Promise<Goal[]> {
@@ -52,8 +54,26 @@ export async function updateTenantGoal(
   id: string,
   input: UpdateGoalInput,
 ): Promise<Goal> {
-  await getTenantGoal(tenantId, id);
-  return updateGoal(tenantId, id, input, new Date().toISOString());
+  const existing = await getTenantGoal(tenantId, id);
+  if (existing.type !== input.type) {
+    const links = await listLinksByGoal(tenantId, id);
+    if (links.length > 0) {
+      throw conflict(
+        "No se puede cambiar el tipo del objetivo porque ya tiene enlaces asociados",
+      );
+    }
+    await assertNotReferenced(tenantId, "goalIds", id, "objetivo");
+  }
+  const updated = await updateGoal(
+    tenantId,
+    id,
+    input,
+    new Date().toISOString(),
+  );
+  if (existing.url !== updated.url) {
+    await propagateGoalTarget(tenantId, updated);
+  }
+  return updated;
 }
 
 export async function deleteTenantGoal(

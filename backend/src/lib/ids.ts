@@ -15,3 +15,15 @@ export function newSalt(): string {
 export function newPublicKey(): string {
   return `pk_${randomBytes(24).toString("base64url")}`;
 }
+
+const BASE62_ALPHABET =
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+export function newLinkCode(length = 8): string {
+  const bytes = randomBytes(length);
+  let code = "";
+  for (let i = 0; i < length; i++) {
+    code += BASE62_ALPHABET[bytes[i]! % BASE62_ALPHABET.length];
+  }
+  return code;
+}

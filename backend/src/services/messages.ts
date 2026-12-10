@@ -9,17 +9,19 @@ import {
   putMessage,
   updateMessage,
 } from "../repositories/messages.js";
+import type { Goal } from "../types/goal.js";
 import type {
   CreateMessageInput,
   Message,
   UpdateMessageInput,
 } from "../types/message.js";
+import { assertMessageHasNoLinks, syncMessageLinks } from "./links.js";
 
 async function assertReferencesExist(
   tenantId: string,
   channelIds: string[],
   goalIds: string[],
-): Promise<void> {
+): Promise<Goal[]> {
   const [channels, goals] = await Promise.all([
     listChannels(tenantId),
     listGoals(tenantId),
@@ -33,6 +35,7 @@ async function assertReferencesExist(
   if (goalIds.some((id) => !validGoals.has(id))) {
     throw new HttpError(400, "Alguno de los objetivos seleccionados no existe");
   }
+  return goals;
 }
 
 export async function listTenantMessages(tenantId: string): Promise<Message[]> {
@@ -54,7 +57,11 @@ export async function createTenantMessage(
   tenantId: string,
   input: CreateMessageInput,
 ): Promise<Message> {
-  await assertReferencesExist(tenantId, input.channelIds, input.goalIds);
+  const goals = await assertReferencesExist(
+    tenantId,
+    input.channelIds,
+    input.goalIds,
+  );
   const now = new Date().toISOString();
   const message: Message = {
     id: newEntityId(),
@@ -68,6 +75,7 @@ export async function createTenantMessage(
     updatedAt: now,
   };
   await putMessage(message);
+  await syncMessageLinks(tenantId, message, goals);
   return message;
 }
 
@@ -77,8 +85,19 @@ export async function updateTenantMessage(
   input: UpdateMessageInput,
 ): Promise<Message> {
   await getTenantMessage(tenantId, id);
-  await assertReferencesExist(tenantId, input.channelIds, input.goalIds);
-  return updateMessage(tenantId, id, input, new Date().toISOString());
+  const goals = await assertReferencesExist(
+    tenantId,
+    input.channelIds,
+    input.goalIds,
+  );
+  const updated = await updateMessage(
+    tenantId,
+    id,
+    input,
+    new Date().toISOString(),
+  );
+  await syncMessageLinks(tenantId, updated, goals);
+  return updated;
 }
 
 export async function deleteTenantMessage(
@@ -86,5 +105,6 @@ export async function deleteTenantMessage(
   id: string,
 ): Promise<void> {
   await getTenantMessage(tenantId, id);
+  await assertMessageHasNoLinks(tenantId, id);
   await deleteMessage(tenantId, id);
 }

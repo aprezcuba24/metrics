@@ -1,5 +1,7 @@
 import { Plus } from "lucide-react";
+import { useState } from "react";
 import { MessageForm } from "@/components/messages/MessageForm";
+import { MessageLinksDialog } from "@/components/messages/MessageLinksDialog";
 import { MessagesTable } from "@/components/messages/MessagesTable";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -21,6 +23,9 @@ export function MessagesPage() {
   const channels = useChannels();
   const goals = useGoals();
   const dialog = useCrudDialog(crud);
+  const [linksMessage, setLinksMessage] = useState<
+    (typeof crud.items)[number] | null
+  >(null);
 
   return (
     <div className="space-y-6">
@@ -42,9 +47,17 @@ export function MessagesPage() {
         channels={channels.items}
         goals={goals.items}
         loading={crud.loading || channels.loading || goals.loading}
+        onViewLinks={setLinksMessage}
         onEdit={dialog.openEdit}
         onDelete={dialog.openDelete}
         onCreate={dialog.openCreate}
+      />
+
+      <MessageLinksDialog
+        message={linksMessage}
+        channels={channels.items}
+        goals={goals.items}
+        onClose={() => setLinksMessage(null)}
       />
 
       <Dialog open={dialog.formOpen} onOpenChange={dialog.setFormOpen}>

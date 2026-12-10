@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../../backend/src/app.js";
+import * as linksService from "../../../backend/src/services/links.js";
 import * as service from "../../../backend/src/services/messages.js";
 
 vi.mock("../../../backend/src/services/messages.js");
+vi.mock("../../../backend/src/services/links.js");
 
 function makeEnv(tenantId?: string) {
   return {
@@ -74,5 +76,35 @@ describe("messages routes", () => {
       makeEnv("t-1"),
     );
     expect(res.status).toBe(400);
+  });
+
+  it("despacha GET /v1/messages/:id/links y devuelve { items }", async () => {
+    vi.mocked(linksService.listMessageLinks).mockResolvedValue([
+      {
+        code: "AbCd1234",
+        tenantId: "t-1",
+        messageId: "m-1",
+        channelId: "ch-1",
+        goalId: "g-1",
+        goalType: "whatsapp_group",
+        targetUrl: "https://chat.whatsapp.com/abc",
+        active: true,
+        kind: "short",
+        url: "http://localhost:3000/r/AbCd1234",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    const res = await app.request(
+      "/v1/messages/m-1/links",
+      { method: "GET" },
+      makeEnv("t-1"),
+    );
+    expect(res.status).toBe(200);
+    expect(linksService.listMessageLinks).toHaveBeenCalledWith("t-1", "m-1");
+    expect(await res.json()).toEqual({
+      items: [expect.objectContaining({ code: "AbCd1234", kind: "short" })],
+    });
   });
 });

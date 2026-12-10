@@ -1,4 +1,4 @@
-import { MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Link, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Column, DataTable } from "@/components/ui/DataTable";
@@ -12,6 +12,7 @@ interface MessagesTableProps {
   channels: Channel[];
   goals: Goal[];
   loading: boolean;
+  onViewLinks: (message: Message) => void;
   onEdit: (message: Message) => void;
   onDelete: (message: Message) => void;
   onCreate: () => void;
@@ -22,6 +23,7 @@ export function MessagesTable({
   channels,
   goals,
   loading,
+  onViewLinks,
   onEdit,
   onDelete,
   onCreate,
@@ -71,9 +73,17 @@ export function MessagesTable({
     {
       key: "actions",
       header: "",
-      className: "w-24 text-right",
+      className: "w-32 text-right",
       cell: (msg) => (
         <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Enlaces de ${msg.title}`}
+            onClick={() => onViewLinks(msg)}
+          >
+            <Link className="size-4" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"

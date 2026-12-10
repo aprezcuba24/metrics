@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { newPublicKey, newSalt, newTenantId } from "../../../backend/src/lib/ids.js";
+import {
+  newLinkCode,
+  newPublicKey,
+  newSalt,
+  newTenantId,
+} from "../../../backend/src/lib/ids.js";
 
 describe("ids", () => {
   it("genera tenantId único con formato UUID", () => {
@@ -19,5 +24,13 @@ describe("ids", () => {
   it("genera clave pública con prefijo pk_", () => {
     const pk = newPublicKey();
     expect(pk).toMatch(/^pk_[A-Za-z0-9_-]{32}$/);
+  });
+
+  it("genera código de enlace base62 de 8 caracteres", () => {
+    const a = newLinkCode();
+    const b = newLinkCode();
+    expect(a).toMatch(/^[0-9A-Za-z]{8}$/);
+    expect(b).toMatch(/^[0-9A-Za-z]{8}$/);
+    expect(a).not.toBe(b);
   });
 });

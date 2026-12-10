@@ -2,6 +2,7 @@ export const META_SK = "META";
 export const CHANNEL_PREFIX = "CHANNEL#";
 export const GOAL_PREFIX = "GOAL#";
 export const MESSAGE_PREFIX = "MSG#";
+export const LINK_PREFIX = "LINK#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -21,4 +22,12 @@ export function goalSk(goalId: string): string {
 
 export function messageSk(messageId: string): string {
   return `${MESSAGE_PREFIX}${messageId}`;
+}
+
+export function linkSk(code: string): string {
+  return `${LINK_PREFIX}${code}`;
+}
+
+export function linkLookupPk(code: string): string {
+  return `${LINK_PREFIX}${code}`;
 }
