@@ -1,8 +1,8 @@
 import {
-  BarChart3,
-  Home,
+  LayoutDashboard,
   MessageSquare,
   Radio,
+  Settings,
   Target,
   type LucideIcon,
 } from "lucide-react";
@@ -15,9 +15,9 @@ export interface NavItem {
 }
 
 export const NAVIGATION: NavItem[] = [
-  { label: "Inicio", to: "/", icon: Home },
+  { label: "Dashboard", to: "/", icon: LayoutDashboard },
   { label: "Mensajes", to: "/messages", icon: MessageSquare },
   { label: "Canales", to: "/channels", icon: Radio },
   { label: "Objetivos", to: "/goals", icon: Target },
-  { label: "Métricas", to: "/metrics", icon: BarChart3 },
+  { label: "Configuración", to: "/settings", icon: Settings },
 ];

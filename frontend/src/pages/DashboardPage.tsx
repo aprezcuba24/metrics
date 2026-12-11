@@ -8,13 +8,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMetricsOverview } from "@/hooks/useMetricsOverview";
 
-export function MetricsPage() {
+export function DashboardPage() {
   const { data, loading, error, reload } = useMetricsOverview();
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Métricas"
+        title="Dashboard"
         description="Resumen global de rendimiento y comparativas por canal, objetivo, día y hora."
         actions={
           <Button

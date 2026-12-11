@@ -22,7 +22,7 @@ export function MessageMetricsPage() {
         actions={
           <div className="flex items-center gap-2">
             <Link
-              to="/metrics"
+              to="/"
               className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
             >
               <ArrowLeft className="size-4" />

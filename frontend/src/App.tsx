@@ -8,12 +8,12 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { ChannelsPage } from "@/pages/ChannelsPage";
 import { ConfirmPage } from "@/pages/ConfirmPage";
+import { DashboardPage } from "@/pages/DashboardPage";
 import { GoalsPage } from "@/pages/GoalsPage";
-import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MessageMetricsPage } from "@/pages/MessageMetricsPage";
 import { MessagesPage } from "@/pages/MessagesPage";
-import { MetricsPage } from "@/pages/MetricsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 import { SignUpPage } from "@/pages/SignUpPage";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -53,11 +53,11 @@ export function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/" element={<HomePage />} />
+                <Route path="/" element={<DashboardPage />} />
                 <Route path="/messages" element={<MessagesPage />} />
                 <Route path="/channels" element={<ChannelsPage />} />
                 <Route path="/goals" element={<GoalsPage />} />
-                <Route path="/metrics" element={<MetricsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route
                   path="/metrics/messages/:id"
                   element={<MessageMetricsPage />}

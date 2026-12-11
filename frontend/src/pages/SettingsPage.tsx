@@ -16,7 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useSettings } from "@/hooks/useSettings";
 
-export function HomePage() {
+export function SettingsPage() {
   const { user } = useAuth();
   const { settings, loading, saving, error, saveAllowedOrigins } = useSettings();
   const { copied, copy } = useCopyToClipboard();
@@ -24,7 +24,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader
-        title="Inicio"
+        title="Configuración"
         description="Resumen de tu organización y credenciales de integración."
       />
       <FormError message={error} />
