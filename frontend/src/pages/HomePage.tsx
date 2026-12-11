@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { AllowedOriginsForm } from "@/components/settings/AllowedOriginsForm";
+import { SdkSnippetCard } from "@/components/settings/SdkSnippetCard";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -103,6 +104,12 @@ export function HomePage() {
             )}
           </CardContent>
         </Card>
+
+        <SdkSnippetCard
+          publicKey={settings?.publicKey}
+          apiUrl={import.meta.env.VITE_API_URL ?? ""}
+          loading={loading}
+        />
       </div>
     </>
   );

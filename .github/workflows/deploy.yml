@@ -1,0 +1,140 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage a desplegar
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - prod
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.stage == 'prod') && 'production' || 'dev' }}
+    env:
+      AWS_REGION: us-east-1
+      STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Configurar credenciales AWS por OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Desplegar backend y CDN
+        working-directory: backend
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          DEPLOY_BUCKET="metrics-deploy-${ACCOUNT_ID}-${STAGE}"
+          STACK_NAME="metrics-${STAGE}"
+
+          EXISTING_URL=$(aws cloudformation describe-stacks \
+            --stack-name "${STACK_NAME}" \
+            --query "Stacks[0].Outputs[?OutputKey=='PublicBaseUrl'].OutputValue | [0]" \
+            --output text 2>/dev/null || echo "")
+          if [ "${EXISTING_URL}" = "None" ]; then
+            EXISTING_URL=""
+          fi
+
+          npx serverless deploy \
+            --stage "${STAGE}" \
+            --param="deploymentBucket=${DEPLOY_BUCKET}" \
+            --param="linkBaseUrl=${EXISTING_URL}"
+
+          get_output() {
+            aws cloudformation describe-stacks \
+              --stack-name "${STACK_NAME}" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" \
+              --output text
+          }
+
+          PUBLIC_BASE_URL=$(get_output PublicBaseUrl)
+          DISTRIBUTION_ID=$(get_output DistributionId)
+          WEB_BUCKET_NAME=$(get_output WebBucketName)
+          USER_POOL_ID=$(get_output UserPoolId)
+          USER_POOL_CLIENT_ID=$(get_output UserPoolClientId)
+
+          if [ "${PUBLIC_BASE_URL}" != "${EXISTING_URL}" ]; then
+            npx serverless deploy \
+              --stage "${STAGE}" \
+              --param="deploymentBucket=${DEPLOY_BUCKET}" \
+              --param="linkBaseUrl=${PUBLIC_BASE_URL}"
+          fi
+
+          {
+            echo "PUBLIC_BASE_URL=${PUBLIC_BASE_URL}"
+            echo "DISTRIBUTION_ID=${DISTRIBUTION_ID}"
+            echo "WEB_BUCKET_NAME=${WEB_BUCKET_NAME}"
+            echo "USER_POOL_ID=${USER_POOL_ID}"
+            echo "USER_POOL_CLIENT_ID=${USER_POOL_CLIENT_ID}"
+          } >> "$GITHUB_ENV"
+
+      - name: Compilar sdk-web y frontend
+        env:
+          VITE_AUTH_MODE: cognito
+          VITE_API_URL: ${{ env.PUBLIC_BASE_URL }}
+          VITE_USER_POOL_ID: ${{ env.USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ env.USER_POOL_CLIENT_ID }}
+        run: |
+          npm run build -w sdk-web
+          npm run build -w frontend
+
+      - name: Publicar panel y mt.js en S3 e invalidar CloudFront
+        run: |
+          aws s3 sync frontend/dist "s3://${WEB_BUCKET_NAME}" \
+            --delete \
+            --exclude "index.html" \
+            --exclude "mt.js" \
+            --cache-control "public, max-age=31536000, immutable"
+
+          aws s3 cp frontend/dist/index.html "s3://${WEB_BUCKET_NAME}/index.html" \
+            --content-type "text/html; charset=utf-8" \
+            --cache-control "no-cache"
+
+          aws s3 cp sdk-web/dist/mt.js "s3://${WEB_BUCKET_NAME}/mt.js" \
+            --content-type "application/javascript; charset=utf-8" \
+            --cache-control "public, max-age=300"
+
+          aws cloudfront create-invalidation \
+            --distribution-id "${DISTRIBUTION_ID}" \
+            --paths "/index.html" "/mt.js"

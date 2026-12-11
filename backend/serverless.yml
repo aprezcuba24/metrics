@@ -6,12 +6,13 @@ provider:
   region: us-east-1
   stage: ${opt:stage, 'dev'}
   deploymentBucket:
-    name: ${param:deploymentBucket, 'metrics-deployments-${sls:stage}'}
+    name: ${param:deploymentBucket, 'metrics-deploy-${sls:stage}'}
   environment:
     STAGE: ${sls:stage}
     TABLE_NAME: metrics-${sls:stage}
     DYNAMODB_ENDPOINT: ${env:DYNAMODB_ENDPOINT, ''}
     LINK_BASE_URL: ${self:custom.linkBaseUrl.${sls:stage}}
+    EDGE_SECRET: ${self:custom.edgeSecret.${sls:stage}}
   httpApi:
     cors:
       allowedOrigins:
@@ -75,14 +76,14 @@ custom:
     prod: false
   linkBaseUrl:
     local: http://localhost:3000
+    dev: ${param:linkBaseUrl, ''}
+    prod: ${param:linkBaseUrl, ''}
+  edgeSecret:
+    local: ""
     dev:
-      Fn::GetAtt:
-        - HttpApi
-        - ApiEndpoint
+      Fn::Sub: "{{resolve:secretsmanager:${MetricsEdgeSecret}}}"
     prod:
-      Fn::GetAtt:
-        - HttpApi
-        - ApiEndpoint
+      Fn::Sub: "{{resolve:secretsmanager:${MetricsEdgeSecret}}}"
   serverless-offline:
     httpPort: 3000
     ignoreJWTSignature: ${self:custom.offlineIgnoreJwt.${sls:stage}, false}
@@ -147,6 +148,7 @@ functions:
 resources:
   - ${file(./resources/dynamodb.yml)}
   - ${file(./resources/cognito.yml)}
+  - ${file(./resources/cdn.yml)}
   - extensions:
       HttpApiStage:
         Properties:

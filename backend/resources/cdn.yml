@@ -1,0 +1,204 @@
+Resources:
+  MetricsEdgeSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: metrics-${sls:stage}-edge-secret
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  MetricsWebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName:
+        Fn::Sub: metrics-web-${AWS::AccountId}-${sls:stage}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  MetricsWebOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: metrics-web-oac-${sls:stage}
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  MetricsSpaRewriteFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: metrics-spa-rewrite-${sls:stage}
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Rewrite SPA routes to /index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          if (uri === '/' || uri.indexOf('.') === -1) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  MetricsApiOriginRequestPolicy:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: metrics-api-origin-policy-${sls:stage}
+        Comment: Forward API headers and CloudFront viewer signals without Host
+        CookiesConfig:
+          CookieBehavior: none
+        QueryStringsConfig:
+          QueryStringBehavior: all
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers:
+            - Authorization
+            - Content-Type
+            - Origin
+            - x-mt-key
+            - User-Agent
+            - CloudFront-Viewer-Country
+            - CloudFront-Viewer-Address
+
+  MetricsDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        HttpVersion: http2and3
+        PriceClass: PriceClass_All
+        DefaultRootObject: index.html
+        Origins:
+          - Id: WebS3Origin
+            DomainName:
+              Fn::GetAtt:
+                - MetricsWebBucket
+                - RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+            OriginAccessControlId:
+              Fn::GetAtt:
+                - MetricsWebOAC
+                - Id
+          - Id: HttpApiOrigin
+            DomainName:
+              Fn::Sub: ${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+            CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+            OriginCustomHeaders:
+              - HeaderName: x-mt-edge
+                HeaderValue:
+                  Fn::Sub: "{{resolve:secretsmanager:${MetricsEdgeSecret}}}"
+        DefaultCacheBehavior:
+          TargetOriginId: WebS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN:
+                Fn::GetAtt:
+                  - MetricsSpaRewriteFunction
+                  - FunctionARN
+        CacheBehaviors:
+          - PathPattern: /r/*
+            TargetOriginId: HttpApiOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - POST
+              - PATCH
+              - DELETE
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId:
+              Ref: MetricsApiOriginRequestPolicy
+          - PathPattern: /v1/*
+            TargetOriginId: HttpApiOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - POST
+              - PATCH
+              - DELETE
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId:
+              Ref: MetricsApiOriginRequestPolicy
+          - PathPattern: /health
+            TargetOriginId: HttpApiOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId:
+              Ref: MetricsApiOriginRequestPolicy
+
+  MetricsWebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: MetricsWebBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource:
+              Fn::Sub: ${MetricsWebBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn:
+                  Fn::Sub: arn:aws:cloudfront::${AWS::AccountId}:distribution/${MetricsDistribution}
+
+Outputs:
+  PublicBaseUrl:
+    Value:
+      Fn::Sub: https://${MetricsDistribution.DomainName}
+  DistributionId:
+    Value:
+      Ref: MetricsDistribution
+  WebBucketName:
+    Value:
+      Ref: MetricsWebBucket

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../app.js";
-import { parseCountryHeader } from "../lib/country.js";
+import { resolveEdgeCountry } from "../lib/edge.js";
 import { parseBody } from "../lib/http.js";
 import { ingestEvent } from "../services/events.js";
 import { ingestEventSchema } from "../types/event.js";
@@ -14,7 +14,10 @@ eventsRoutes.post("/", async (c) => {
       publicKey: c.req.header("x-mt-key"),
       origin: c.req.header("origin"),
       userAgent: c.req.header("user-agent") ?? "",
-      country: parseCountryHeader(c.req.header("cloudfront-viewer-country")),
+      country: resolveEdgeCountry(
+        c.req.header("cloudfront-viewer-country"),
+        c.req.header("x-mt-edge"),
+      ),
     },
     input,
   );

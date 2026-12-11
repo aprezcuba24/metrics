@@ -67,4 +67,60 @@ describe("events route", () => {
 
     expect(response.status).toBe(403);
   });
+
+  it("valida x-mt-edge antes de confiar en cloudfront-viewer-country", async () => {
+    vi.mocked(eventsService.ingestEvent).mockResolvedValue({
+      accepted: true,
+      attributed: true,
+    });
+    const prev = process.env.EDGE_SECRET;
+    process.env.EDGE_SECRET = "edge-secret-test";
+
+    try {
+      await app.request("/v1/events", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-mt-key": "pk_123",
+          "x-mt-edge": "edge-secret-test",
+          "cloudfront-viewer-country": "AR",
+        },
+        body: JSON.stringify({
+          type: "visit",
+          code: "abc123",
+          visitorId: "v-1",
+        }),
+      });
+
+      expect(eventsService.ingestEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ country: "AR" }),
+        expect.anything(),
+      );
+
+      await app.request("/v1/events", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-mt-key": "pk_123",
+          "cloudfront-viewer-country": "AR",
+        },
+        body: JSON.stringify({
+          type: "visit",
+          code: "abc123",
+          visitorId: "v-1",
+        }),
+      });
+
+      expect(eventsService.ingestEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ country: "unknown" }),
+        expect.anything(),
+      );
+    } finally {
+      if (prev === undefined) {
+        delete process.env.EDGE_SECRET;
+      } else {
+        process.env.EDGE_SECRET = prev;
+      }
+    }
+  });
 });

@@ -220,6 +220,9 @@ flowchart LR
 - **Desglose en la misma transacción**: dispositivo y SO se obtienen con un parser propio de `user-agent` y el país desde `CloudFront-Viewer-Country` (o `unknown` si no existe); se agregan como ítems `STATS#D#dim#valor` en la misma `TransactWrite` de cada evento (excluyendo vistas previas).
 - **Agregados al leer y zona horaria (`tz`)**: los totales por mensaje, canal y objetivo se calculan al leer sumando `STATS#TOTAL`. La curva de 48 h parte de `publishedAt` (o del primer evento si no hay) y las comparativas por día de la semana y hora de publicación usan el parámetro `tz` (IANA, por defecto `UTC`), excluyendo mensajes sin `publishedAt`.
 - **Gráficas con Chart de shadcn/ui (Recharts)**: los componentes genéricos `TimeSeriesChart` y `BarComparisonChart` en `components/ui/` envuelven `chart.tsx` de `shadcn/ui`.
+- **Una distribución CloudFront por stage (`dev` y `prod`)**: en el mismo stack de `backend/serverless.yml`, con `PriceClass_All`, comportamientos `/r/*`, `/v1/*` y `/health` hacia la HTTP API (sin caché y sin reenviar `Host`) y el resto hacia un bucket S3 privado con OAC y una CloudFront Function que reescribe rutas del SPA a `/index.html`. Panel, API y `mt.js` comparten esa misma URL pública (`PublicBaseUrl`), que también alimenta `LINK_BASE_URL` mediante `${param:linkBaseUrl}`.
+- **Secreto de borde para IP y país**: `EDGE_SECRET` se genera en Secrets Manager y se inyecta como cabecera `x-mt-edge` desde CloudFront. Si `EDGE_SECRET` está definido, `CloudFront-Viewer-Address` y `CloudFront-Viewer-Country` solo se aceptan cuando coincide `x-mt-edge`; en `local` va vacío.
+- **Despliegue con GitHub Actions y OIDC**: `.github/workflows/deploy.yml` ejecuta verificación (`typecheck` y tests) y despliega `dev` en push a `main` y `prod` mediante `workflow_dispatch` (environment `production`), asumiendo un rol creado una sola vez con `backend/resources/github-oidc.yml`.
 
 ## Glosario
 
@@ -261,8 +264,8 @@ flowchart LR
 - [x] **7. Ingesta y script de la app.** `POST /v1/events` con clave pública y orígenes permitidos, `sdk-web` (visita automática y `track`) y documentación del contrato para móvil. [`07-ingesta-script-app.md`](07-ingesta-script-app.md).
 - [x] **8. Agregación.** Lambda conectada al Stream que calcula totales, visitantes únicos, conversiones atribuidas y contadores por hora. [`08-agregacion.md`](08-agregacion.md).
 - [x] **9. Panel de métricas.** Vista por mensaje (curva y KPIs) y comparativas por canal y por objetivo. [`09-panel-metricas.md`](09-panel-metricas.md).
-- [ ] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, colocar CloudFront delante de la API reenviando `CloudFront-Viewer-Country` y la IP del cliente, primer despliegue de `dev` y desplegar el stage `prod`.
+- [x] **10. Producción.** Alojar el frontend y `mt.js` en S3 y CloudFront, colocar CloudFront delante de la API reenviando `CloudFront-Viewer-Country` y la IP del cliente, y configurar el despliegue de `dev` y `prod` con GitHub Actions y OIDC. [`10-produccion.md`](10-produccion.md).
 
 ## Siguiente paso
 
-Abrir el **punto 10** con un plan corto en `docs/metricas/10-produccion.md`.
+Versión 1 cerrada. Para desplegar en AWS: aplicar una sola vez `backend/resources/github-oidc.yml`, guardar `AWS_ROLE_ARN` en los environments `dev` y `production` de GitHub y hacer push a `main` (o lanzar `workflow_dispatch` para `prod`).

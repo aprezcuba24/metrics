@@ -59,11 +59,13 @@ Se envía cuando el visitante completa una acción relevante (registro, compra, 
 
 ## Integración web (`mt.js`)
 
+En los despliegues `dev` y `prod`, el panel, `mt.js` y la API comparten la misma URL pública de CloudFront (`PublicBaseUrl`).
+
 ```html
 <script
-  src="https://tu-cdn.example.com/mt.js"
+  src="https://dxxxx.cloudfront.net/mt.js"
   data-key="pk_..."
-  data-api="https://api.example.com"
+  data-api="https://dxxxx.cloudfront.net"
   defer
 ></script>
 ```
