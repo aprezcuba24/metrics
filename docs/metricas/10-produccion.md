@@ -49,3 +49,86 @@ El panel, `mt.js` y los enlaces cortos quedan publicados en `dev` y `prod`. Los 
 - `npm test`
 - `cd backend && npx serverless package --stage dev`
 - `cd backend && npx serverless package --stage prod`
+
+## Configuración de GitHub Actions y AWS
+
+Pasos necesarios antes del primer despliegue con [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml).
+
+### 1. Crear el rol OIDC en AWS (una sola vez)
+
+Con credenciales de AWS con permisos de administrador en la cuenta destino, despliega [`backend/resources/github-oidc.yml`](../../backend/resources/github-oidc.yml) en `us-east-1`:
+
+```bash
+aws cloudformation deploy \
+  --region us-east-1 \
+  --stack-name metrics-github-oidc \
+  --template-file backend/resources/github-oidc.yml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides GitHubRepo=TU_OWNER/TU_REPO GitHubRepoIdentity=TU_OWNER@OWNER_ID/TU_REPO@REPO_ID
+```
+
+Para obtener `GitHubRepoIdentity` con los IDs reales del repositorio:
+
+```bash
+gh api repos/TU_OWNER/TU_REPO --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'
+```
+
+Para `aprezcuba24/metrics` el resultado es `aprezcuba24@1106566/metrics@1492061889`.
+```
+
+Si la cuenta de AWS ya tiene el proveedor OIDC `token.actions.githubusercontent.com`, añade `CreateOidcProvider=false` a `--parameter-overrides`.
+
+Obtén el ARN del rol creado:
+
+```bash
+aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name metrics-github-oidc \
+  --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" \
+  --output text
+```
+
+### 2. Configurar Environments, Variables y Secrets en GitHub
+
+En el repositorio de GitHub, ve a **Settings → Environments** y crea dos environments:
+
+- `dev`
+- `production` (recomendado: activar **Required reviewers** para exigir aprobación manual antes de desplegar a `prod`)
+
+En **cada uno** de los dos environments (`dev` y `production`), añade:
+
+- **Variable** (`Environment variables`):
+  - `AWS_ROLE_ARN`: el ARN del rol obtenido en el paso 1 (por ejemplo, `arn:aws:iam::123456789012:role/metrics-github-actions-deploy`).
+- **Secret** (`Environment secrets`, o como **Repository secret** en **Settings → Secrets and variables → Actions**):
+  - `SERVERLESS_ACCESS_KEY`: clave de acceso de Serverless Framework v4 (generada en `app.serverless.com`), necesaria para ejecutar `npx serverless deploy` en CI.
+
+### 3. Ejecutar los despliegues
+
+- **`dev`**: se despliega automáticamente con cada `push` a `main` (o manualmente desde **Actions → Deploy → Run workflow** seleccionando `dev`).
+- **`prod`**: se despliega manualmente desde **Actions → Deploy → Run workflow** seleccionando `prod`.
+
+En el primer despliegue de cada stage el workflow ejecuta `serverless deploy` dos veces automáticamente para inyectar en `LINK_BASE_URL` la URL pública de CloudFront (`PublicBaseUrl`) recién creada.
+
+#### Obtener la URL pública desplegada
+
+Panel, API, `/r/{code}` y `/mt.js` comparten el output `PublicBaseUrl` del stack (`metrics-dev` o `metrics-prod`):
+
+```bash
+aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name metrics-dev \
+  --query "Stacks[0].Outputs[?OutputKey=='PublicBaseUrl'].OutputValue" \
+  --output text
+```
+
+Para `prod`, sustituye `metrics-dev` por `metrics-prod`. También puede consultarse en AWS en **CloudFormation → `metrics-<stage>` → Outputs**.
+
+### 4. Solución de problemas: `Not authorized to perform sts:AssumeRoleWithWebIdentity`
+
+Si el paso **Configurar credenciales AWS por OIDC** falla con `Error: Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity`, la política de confianza del rol rechazó el token OIDC. Comprueba estos puntos:
+
+1. **Mayúsculas y minúsculas en `GitHubRepo`**: el claim `sub` que emite GitHub distingue mayúsculas y minúsculas (`owner/Repo` no coincide con `owner/repo`). Vuelve a ejecutar `aws cloudformation deploy` con el nombre exacto del repositorio en GitHub.
+2. **Formato del `sub` (identidad inmutable)**: el repo tiene `use_immutable_subject: true` (comprobado con `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`). Entonces el `sub` ya no usa el nombre sino los IDs: `repo:aprezcuba24@1106566/metrics@1492061889:environment:dev`. Una condición con `repo:<owner>/<repo>:*` no coincide. La plantilla acepta ambos formatos (`GitHubRepo` y `GitHubRepoIdentity`). Si cambias de repositorio u organización, recalcula `GitHubRepoIdentity` con el comando de la sección 1 y vuelve a desplegar el stack.
+3. **Variable `AWS_ROLE_ARN` y cuenta**: verifica que `AWS_ROLE_ARN` en los environments `dev` y `production` apunta exactamente al ARN devuelto por `metrics-github-oidc` y no a otro rol o cuenta.
+4. **Proveedor OIDC existente**: si la cuenta ya tenía `token.actions.githubusercontent.com`, asegúrate de haber desplegado el stack con `CreateOidcProvider=false` y que el proveedor incluye `sts.amazonaws.com` en su lista de audiencias (`ClientIdList`).
+5. **Permisos del workflow**: el workflow debe mantener `permissions: { id-token: write, contents: read }` sin sobreescribir `permissions` dentro del job `deploy`.

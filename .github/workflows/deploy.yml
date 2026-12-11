@@ -63,10 +63,20 @@ jobs:
 
       - name: Desplegar backend y CDN
         working-directory: backend
+        env:
+          SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
         run: |
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
           DEPLOY_BUCKET="metrics-deploy-${ACCOUNT_ID}-${STAGE}"
           STACK_NAME="metrics-${STAGE}"
+
+          if ! aws s3api head-bucket --bucket "${DEPLOY_BUCKET}" 2>/dev/null; then
+            aws s3api create-bucket --bucket "${DEPLOY_BUCKET}" --region "${AWS_REGION}"
+            aws s3api put-public-access-block \
+              --bucket "${DEPLOY_BUCKET}" \
+              --public-access-block-configuration \
+                BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+          fi
 
           EXISTING_URL=$(aws cloudformation describe-stacks \
             --stack-name "${STACK_NAME}" \
@@ -76,10 +86,15 @@ jobs:
             EXISTING_URL=""
           fi
 
-          npx serverless deploy \
-            --stage "${STAGE}" \
-            --param="deploymentBucket=${DEPLOY_BUCKET}" \
-            --param="linkBaseUrl=${EXISTING_URL}"
+          DEPLOY_ARGS=(
+            --stage "${STAGE}"
+            --param="deploymentBucket=${DEPLOY_BUCKET}"
+          )
+          if [ -n "${EXISTING_URL}" ]; then
+            DEPLOY_ARGS+=(--param="linkBaseUrl=${EXISTING_URL}")
+          fi
+
+          npx serverless deploy "${DEPLOY_ARGS[@]}"
 
           get_output() {
             aws cloudformation describe-stacks \

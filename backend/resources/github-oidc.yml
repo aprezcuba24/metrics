@@ -7,6 +7,11 @@ Parameters:
   GitHubRepo:
     Type: String
     Description: Repositorio de GitHub en formato owner/repo
+  GitHubRepoIdentity:
+    Type: String
+    Description: >-
+      Identidad inmutable owner@ownerId/repo@repoId (el sub de GitHub la usa
+      cuando la organización o el repo tienen use_immutable_subject). Ver docs/metricas/10-produccion.md
   CreateOidcProvider:
     Type: String
     Default: "true"
@@ -45,7 +50,9 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:*
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:*
+                  - !Sub repo:${GitHubRepoIdentity}:*
       Policies:
         - PolicyName: metrics-deploy-policy
           PolicyDocument:
