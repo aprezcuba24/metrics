@@ -56,6 +56,13 @@ jobs:
 
       - run: npm ci
 
+      - name: Verificar AWS_ROLE_ARN del environment
+        run: |
+          if [ -z "${{ vars.AWS_ROLE_ARN }}" ]; then
+            echo "::error::Falta la variable AWS_ROLE_ARN en el GitHub Environment de este deploy (dev → environment 'dev', prod → 'production'). Cópiala desde Settings → Environments."
+            exit 1
+          fi
+
       - name: Configurar credenciales AWS por OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
