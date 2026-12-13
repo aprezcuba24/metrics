@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev
   workflow_dispatch:
     inputs:
       stage:
@@ -20,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.stage || (github.ref_name == 'main' && 'prod' || 'dev') }}
   cancel-in-progress: false
 
 jobs:
@@ -41,10 +42,10 @@ jobs:
   deploy:
     needs: verify
     runs-on: ubuntu-latest
-    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.stage == 'prod') && 'production' || 'dev' }}
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.stage == 'prod' || github.event_name != 'workflow_dispatch' && github.ref_name == 'main') && 'production' || 'dev' }}
     env:
       AWS_REGION: us-east-1
-      STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+      STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.stage || (github.ref_name == 'main' && 'prod' || 'dev') }}
     steps:
       - uses: actions/checkout@v4
 
