@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { AllowedOriginsForm } from "@/components/settings/AllowedOriginsForm";
+import { ApiKeysCard } from "@/components/settings/ApiKeysCard";
 import { SdkSnippetCard } from "@/components/settings/SdkSnippetCard";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +13,7 @@ import {
 import { FormError } from "@/components/ui/FormError";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useApiKeys } from "@/hooks/useApiKeys";
 import { useAuth } from "@/hooks/useAuth";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useSettings } from "@/hooks/useSettings";
@@ -19,6 +21,7 @@ import { useSettings } from "@/hooks/useSettings";
 export function SettingsPage() {
   const { user } = useAuth();
   const { settings, loading, saving, error, saveAllowedOrigins } = useSettings();
+  const apiKeys = useApiKeys();
   const { copied, copy } = useCopyToClipboard();
 
   return (
@@ -104,6 +107,18 @@ export function SettingsPage() {
             )}
           </CardContent>
         </Card>
+
+        <ApiKeysCard
+          keys={apiKeys.keys}
+          loading={apiKeys.loading}
+          creating={apiKeys.creating}
+          revokingId={apiKeys.revokingId}
+          error={apiKeys.error}
+          createdSecret={apiKeys.createdSecret}
+          onCreate={apiKeys.create}
+          onRevoke={apiKeys.revoke}
+          onClearSecret={apiKeys.clearCreatedSecret}
+        />
 
         <SdkSnippetCard
           publicKey={settings?.publicKey}

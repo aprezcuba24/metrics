@@ -9,6 +9,7 @@ vi.mock("../../../backend/src/services/stats.js", () => ({
 
 vi.mock("../../../backend/src/lib/auth.js", () => ({
   getTenantId: vi.fn(() => "tenant-1"),
+  resolveTenantId: vi.fn(async () => "tenant-1"),
 }));
 
 describe("routes/stats", () => {

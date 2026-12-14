@@ -4,6 +4,7 @@ export const GOAL_PREFIX = "GOAL#";
 export const MESSAGE_PREFIX = "MSG#";
 export const LINK_PREFIX = "LINK#";
 export const PUBKEY_PREFIX = "PUBKEY#";
+export const APIKEY_PREFIX = "APIKEY#";
 export const CLICK_PREFIX = "CLICK#";
 export const PREVIEW_PREFIX = "PREVIEW#";
 export const VISIT_PREFIX = "VISIT#";
@@ -57,6 +58,14 @@ export function previewSk(ts: string, id: string): string {
 
 export function publicKeyLookupPk(publicKey: string): string {
   return `${PUBKEY_PREFIX}${publicKey}`;
+}
+
+export function apiKeySk(keyId: string): string {
+  return `${APIKEY_PREFIX}${keyId}`;
+}
+
+export function apiKeyLookupPk(keyHash: string): string {
+  return `${APIKEY_PREFIX}${keyHash}`;
 }
 
 export function visitSk(ts: string, id: string): string {

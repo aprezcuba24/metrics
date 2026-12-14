@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import type { LambdaEvent } from "@hono/aws-lambda";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { getTenantId } from "./lib/auth.js";
+import { resolveTenantId } from "./lib/auth.js";
 import { HttpError } from "./lib/http.js";
+import { apiKeysRoutes } from "./routes/apiKeys.js";
 import { channelsRoutes } from "./routes/channels.js";
 import { eventsRoutes } from "./routes/events.js";
 import { goalsRoutes } from "./routes/goals.js";
@@ -44,12 +45,18 @@ app.use("/v1/*", async (c, next) => {
     await next();
     return;
   }
-  const tenantId = getTenantId(c.env?.event);
+  const tenantId = await resolveTenantId({
+    event: c.env?.event,
+    path: c.req.path,
+    apiKeyHeader: c.req.header("x-mt-api-key") ?? undefined,
+    authorizationHeader: c.req.header("authorization") ?? undefined,
+  });
   c.set("tenantId", tenantId);
   await next();
 });
 
 app.route("/v1/settings", settingsRoutes);
+app.route("/v1/api-keys", apiKeysRoutes);
 app.route("/v1/channels", channelsRoutes);
 app.route("/v1/goals", goalsRoutes);
 app.route("/v1/messages", messagesRoutes);
