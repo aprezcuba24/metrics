@@ -13,8 +13,6 @@ provider:
     DYNAMODB_ENDPOINT: ${env:DYNAMODB_ENDPOINT, ''}
     LINK_BASE_URL: ${self:custom.linkBaseUrl.${sls:stage}}
     EDGE_SECRET: ${self:custom.edgeSecret.${sls:stage}}
-    COGNITO_USER_POOL_ID: ${self:custom.cognitoUserPoolId.${sls:stage}}
-    COGNITO_CLIENT_ID: ${self:custom.cognitoClientId.${sls:stage}}
   httpApi:
     cors:
       allowedOrigins:
@@ -30,13 +28,6 @@ provider:
         - PUT
         - DELETE
         - OPTIONS
-    authorizers:
-      cognitoJwt:
-        type: jwt
-        identitySource: $request.header.Authorization
-        issuerUrl: ${self:custom.jwtIssuer.${sls:stage}}
-        audience:
-          - ${self:custom.jwtAudience.${sls:stage}}
   iam:
     role:
       statements:
@@ -63,18 +54,6 @@ plugins:
   - serverless-offline
 
 custom:
-  jwtIssuer:
-    local: local-issuer
-    dev:
-      Fn::Sub: https://cognito-idp.${AWS::Region}.amazonaws.com/${MetricsUserPool}
-    prod:
-      Fn::Sub: https://cognito-idp.${AWS::Region}.amazonaws.com/${MetricsUserPool}
-  jwtAudience:
-    local: local-client
-    dev:
-      Ref: MetricsUserPoolClient
-    prod:
-      Ref: MetricsUserPoolClient
   cognitoUserPoolId:
     local: ""
     dev:
@@ -120,6 +99,11 @@ build:
 functions:
   main:
     handler: src/main.handler
+    environment:
+      # Solo en main: si van en provider.environment, PostConfirmation
+      # depende del User Pool y el User Pool de PostConfirmation (ciclo CFN).
+      COGNITO_USER_POOL_ID: ${self:custom.cognitoUserPoolId.${sls:stage}}
+      COGNITO_CLIENT_ID: ${self:custom.cognitoClientId.${sls:stage}}
     events:
       - httpApi:
           path: /health
