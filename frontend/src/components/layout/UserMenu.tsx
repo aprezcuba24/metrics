@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -24,8 +25,13 @@ function getInitials(email?: string): string {
 
 export function UserMenu() {
   const { user, signOut } = useAuth();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const email = user?.email ?? "Usuario";
+
+  async function handleSignOut(): Promise<void> {
+    setOpenMobile(false);
+    await signOut();
+  }
 
   return (
     <SidebarMenu>
@@ -58,20 +64,22 @@ export function UserMenu() {
             align="end"
             sideOffset={4}
           >
-            <DropdownMenuLabel className="p-2 font-normal">
-              <div className="flex items-center gap-2 text-left text-sm">
-                <Avatar className="size-8 rounded-lg">
-                  <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-medium text-primary">
-                    {getInitials(user?.email)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{email}</span>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="p-2 font-normal">
+                <div className="flex items-center gap-2 text-left text-sm">
+                  <Avatar className="size-8 rounded-lg">
+                    <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-medium text-primary">
+                      {getInitials(user?.email)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="grid flex-1 text-left text-sm leading-tight">
+                    <span className="truncate font-medium">{email}</span>
+                  </div>
                 </div>
-              </div>
-            </DropdownMenuLabel>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void signOut()}>
+            <DropdownMenuItem onClick={() => void handleSignOut()}>
               <LogOut className="size-4" />
               <span>Cerrar sesión</span>
             </DropdownMenuItem>
