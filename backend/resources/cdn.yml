@@ -73,6 +73,7 @@ Resources:
             - Content-Type
             - Origin
             - x-mt-key
+            - x-mt-api-key
             - User-Agent
             - CloudFront-Viewer-Country
             - CloudFront-Viewer-Address

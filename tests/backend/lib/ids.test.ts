@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  hashApiKey,
+  newApiKey,
   newLinkCode,
   newPublicKey,
   newSalt,
@@ -32,5 +34,13 @@ describe("ids", () => {
     expect(a).toMatch(/^[0-9A-Za-z]{8}$/);
     expect(b).toMatch(/^[0-9A-Za-z]{8}$/);
     expect(a).not.toBe(b);
+  });
+
+  it("genera clave de API con prefijo mk_ y hash SHA-256", () => {
+    const key = newApiKey();
+    expect(key.secret).toMatch(/^mk_[A-Za-z0-9_-]+$/);
+    expect(key.prefix).toBe(key.secret.slice(0, 11));
+    expect(key.hash).toBe(hashApiKey(key.secret));
+    expect(key.hash).toMatch(/^[0-9a-f]{64}$/);
   });
 });

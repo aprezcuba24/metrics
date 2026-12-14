@@ -4,7 +4,8 @@
   "workspaces": [
     "backend",
     "frontend",
-    "sdk-web"
+    "sdk-web",
+    "mcp"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",

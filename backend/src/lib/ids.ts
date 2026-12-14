@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 export function newTenantId(): string {
   return randomUUID();
@@ -14,6 +14,25 @@ export function newSalt(): string {
 
 export function newPublicKey(): string {
   return `pk_${randomBytes(24).toString("base64url")}`;
+}
+
+export interface GeneratedApiKey {
+  secret: string;
+  prefix: string;
+  hash: string;
+}
+
+export function newApiKey(): GeneratedApiKey {
+  const secret = `mk_${randomBytes(32).toString("base64url")}`;
+  return {
+    secret,
+    prefix: secret.slice(0, 11),
+    hash: hashApiKey(secret),
+  };
+}
+
+export function hashApiKey(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex");
 }
 
 const BASE62_ALPHABET =
