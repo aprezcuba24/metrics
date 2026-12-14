@@ -10,6 +10,7 @@ import {
   getAuthAdapter,
   type AuthAdapter,
   type AuthUser,
+  type PasswordResetNextStep,
   type SignUpResult,
 } from "../services/auth";
 
@@ -20,6 +21,12 @@ export interface AuthContextValue {
   confirm(email: string, code: string): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  requestPasswordReset(email: string): Promise<PasswordResetNextStep>;
+  confirmPasswordReset(
+    email: string,
+    code: string,
+    newPassword: string,
+  ): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -80,9 +87,36 @@ export function AuthProvider({ children, adapter }: AuthProviderProps) {
     setUser(null);
   }, [auth]);
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<PasswordResetNextStep> => {
+      return auth.requestPasswordReset(email);
+    },
+    [auth],
+  );
+
+  const confirmPasswordReset = useCallback(
+    async (
+      email: string,
+      code: string,
+      newPassword: string,
+    ): Promise<void> => {
+      await auth.confirmPasswordReset(email, code, newPassword);
+    },
+    [auth],
+  );
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, signUp, confirm, signIn, signOut }}
+      value={{
+        user,
+        loading,
+        signUp,
+        confirm,
+        signIn,
+        signOut,
+        requestPasswordReset,
+        confirmPasswordReset,
+      }}
     >
       {children}
     </AuthContext.Provider>

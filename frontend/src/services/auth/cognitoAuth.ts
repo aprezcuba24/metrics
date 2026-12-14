@@ -1,13 +1,20 @@
 import { Amplify } from "aws-amplify";
 import {
+  confirmResetPassword,
   confirmSignUp,
   fetchAuthSession,
   getCurrentUser,
+  resetPassword,
   signIn as amplifySignIn,
   signOut as amplifySignOut,
   signUp as amplifySignUp,
 } from "aws-amplify/auth";
-import type { AuthAdapter, AuthUser, SignUpResult } from "./types";
+import type {
+  AuthAdapter,
+  AuthUser,
+  PasswordResetNextStep,
+  SignUpResult,
+} from "./types";
 
 let configured = false;
 
@@ -66,6 +73,36 @@ export function createCognitoAuth(): AuthAdapter {
       } catch {
         return null;
       }
+    },
+
+    async requestPasswordReset(email: string): Promise<PasswordResetNextStep> {
+      try {
+        const result = await resetPassword({ username: email });
+        return result.nextStep.resetPasswordStep ===
+          "CONFIRM_RESET_PASSWORD_WITH_CODE"
+          ? "confirm"
+          : "done";
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          err.name === "UserNotFoundException"
+        ) {
+          return "confirm";
+        }
+        throw err;
+      }
+    },
+
+    async confirmPasswordReset(
+      email: string,
+      code: string,
+      newPassword: string,
+    ): Promise<void> {
+      await confirmResetPassword({
+        username: email,
+        confirmationCode: code,
+        newPassword,
+      });
     },
   };
 }

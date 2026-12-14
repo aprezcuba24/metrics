@@ -22,6 +22,8 @@ function createMockAdapter(): AuthAdapter {
     }),
     getIdToken: vi.fn(async () => (current ? "fake-token" : null)),
     currentUser: vi.fn(async () => current),
+    requestPasswordReset: vi.fn(async () => "confirm" as const),
+    confirmPasswordReset: vi.fn(async () => {}),
   };
 }
 
@@ -45,6 +47,40 @@ describe("useAuth", () => {
     await act(async () => {
       await result.current.signOut();
     });
+    expect(result.current.user).toBeNull();
+  });
+
+  it("delega recuperar contraseña sin cambiar el usuario", async () => {
+    const adapter = createMockAdapter();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AuthProvider adapter={adapter}>{children}</AuthProvider>
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let nextStep: "confirm" | "done" | undefined;
+    await act(async () => {
+      nextStep = await result.current.requestPasswordReset("ana@ejemplo.com");
+    });
+    expect(nextStep).toBe("confirm");
+    expect(adapter.requestPasswordReset).toHaveBeenCalledWith(
+      "ana@ejemplo.com",
+    );
+    expect(result.current.user).toBeNull();
+
+    await act(async () => {
+      await result.current.confirmPasswordReset(
+        "ana@ejemplo.com",
+        "123456",
+        "NuevaClave1!",
+      );
+    });
+    expect(adapter.confirmPasswordReset).toHaveBeenCalledWith(
+      "ana@ejemplo.com",
+      "123456",
+      "NuevaClave1!",
+    );
     expect(result.current.user).toBeNull();
   });
 });

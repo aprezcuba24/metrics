@@ -9,10 +9,12 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { ChannelsPage } from "@/pages/ChannelsPage";
 import { ConfirmPage } from "@/pages/ConfirmPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { GoalsPage } from "@/pages/GoalsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MessageMetricsPage } from "@/pages/MessageMetricsPage";
 import { MessagesPage } from "@/pages/MessagesPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { SignUpPage } from "@/pages/SignUpPage";
 
@@ -45,6 +47,11 @@ export function App() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/signup" element={<SignUpPage />} />
                 <Route path="/confirm" element={<ConfirmPage />} />
+                <Route
+                  path="/forgot-password"
+                  element={<ForgotPasswordPage />}
+                />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
               </Route>
               <Route
                 element={

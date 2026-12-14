@@ -2,7 +2,12 @@ import { createCognitoAuth } from "./cognitoAuth";
 import { createLocalAuth } from "./localAuth";
 import type { AuthAdapter } from "./types";
 
-export type { AuthAdapter, AuthUser, SignUpResult } from "./types";
+export type {
+  AuthAdapter,
+  AuthUser,
+  PasswordResetNextStep,
+  SignUpResult,
+} from "./types";
 
 let adapterInstance: AuthAdapter | null = null;
 

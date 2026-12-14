@@ -1,6 +1,12 @@
-import type { AuthAdapter, AuthUser, SignUpResult } from "./types";
+import type {
+  AuthAdapter,
+  AuthUser,
+  PasswordResetNextStep,
+  SignUpResult,
+} from "./types";
 
 const STORAGE_KEY = "metrics_local_auth";
+const LOCAL_RESET_ERROR = "En modo local no hay contraseña que recuperar.";
 
 interface StoredSession {
   email: string;
@@ -68,6 +74,14 @@ export function createLocalAuth(): AuthAdapter {
     async currentUser(): Promise<AuthUser | null> {
       const session = readSession();
       return session ? { email: session.email } : null;
+    },
+
+    async requestPasswordReset(): Promise<PasswordResetNextStep> {
+      throw new Error(LOCAL_RESET_ERROR);
+    },
+
+    async confirmPasswordReset(): Promise<void> {
+      throw new Error(LOCAL_RESET_ERROR);
     },
   };
 }
