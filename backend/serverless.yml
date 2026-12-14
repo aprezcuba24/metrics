@@ -80,6 +80,10 @@ custom:
     local: http://localhost:3000
     dev: ${param:linkBaseUrl, ''}
     prod: ${param:linkBaseUrl, ''}
+  publicDomain:
+    local: ""
+    dev: ""
+    prod: r.vendelo360.app
   edgeSecret:
     local: ""
     dev:
@@ -148,6 +152,12 @@ functions:
                       - prefix: CONV#
 
 resources:
+  - Conditions:
+      HasCustomDomain:
+        Fn::Not:
+          - Fn::Equals:
+              - ${self:custom.publicDomain.${sls:stage}, ''}
+              - ""
   - ${file(./resources/dynamodb.yml)}
   - ${file(./resources/cognito.yml)}
   - ${file(./resources/cdn.yml)}

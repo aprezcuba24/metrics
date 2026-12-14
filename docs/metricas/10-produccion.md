@@ -16,7 +16,8 @@ El panel, `mt.js` y los enlaces cortos quedan publicados en `dev` y `prod`. Los 
   - Bucket S3 privado `metrics-web-${aws:accountId}-${sls:stage}` con OAC para el panel y `mt.js`.
   - Distribución CloudFront por stage (`PriceClass_All`) con comportamientos `/r/*`, `/v1/*` y `/health` hacia la HTTP API (sin caché y sin reenviar `Host`, reenviando `Authorization`, `Content-Type`, `Origin`, `x-mt-key`, `User-Agent`, `CloudFront-Viewer-Country`, `CloudFront-Viewer-Address` y añadiendo `x-mt-edge`), y comportamiento por defecto hacia S3 con CloudFront Function que reescribe rutas del SPA a `/index.html`.
   - Secreto de borde (`AWS::SecretsManager::Secret`) compartido entre la Lambda y el origen de CloudFront.
-  - Outputs `PublicBaseUrl`, `DistributionId` y `WebBucketName`.
+  - Outputs `PublicBaseUrl`, `DistributionDomainName`, `DistributionId` y `WebBucketName`.
+  - Dominio propio solo en `prod` (`r.vendelo360.app`): certificado ACM (DNS), alias CloudFront y `PublicBaseUrl` = `https://r.vendelo360.app` vía `custom.publicDomain` y la condición `HasCustomDomain`. En `dev` se sigue usando el hostname `*.cloudfront.net`.
   - `LINK_BASE_URL` en `backend/serverless.yml` a partir de `${param:linkBaseUrl}` para `dev` y `prod`, y bucket de despliegue `metrics-deploy-${aws:accountId}-${sls:stage}`.
 - **Despliegue con GitHub Actions**:
   - `.github/workflows/deploy.yml`: Node 22, `npm ci`, `npm run typecheck`, `npm test`, `serverless deploy`, segunda pasada si `PublicBaseUrl` cambió, build de `frontend` (`VITE_AUTH_MODE=cognito`, `VITE_API_URL`, `VITE_USER_POOL_ID`, `VITE_USER_POOL_CLIENT_ID`) y de `sdk-web`, `s3 sync` del panel, subida de `mt.js` e invalidación de CloudFront.
@@ -31,9 +32,9 @@ El panel, `mt.js` y los enlaces cortos quedan publicados en `dev` y `prod`. Los 
 
 ## Fuera de este punto
 
-- Dominio propio y certificados ACM.
 - WAF y alarmas.
 - Varios usuarios por tenant y exportación.
+- Dominio personalizado en `dev` y automatización de DNS vía API de Cloudflare.
 - Ejecutar el despliegue real en AWS desde esta sesión (lo ejecuta GitHub Actions tras configurar el remoto y el rol OIDC).
 
 ## Decisiones e invariantes que aplica
@@ -121,9 +122,33 @@ aws cloudformation describe-stacks \
   --output text
 ```
 
-Para `prod`, sustituye `metrics-dev` por `metrics-prod`. También puede consultarse en AWS en **CloudFormation → `metrics-<stage>` → Outputs**.
+Para `prod`, sustituye `metrics-dev` por `metrics-prod`. En `prod`, `PublicBaseUrl` es `https://r.vendelo360.app` (no el hostname `*.cloudfront.net`). También puede consultarse en AWS en **CloudFormation → `metrics-<stage>` → Outputs**.
 
-### 4. Solución de problemas: `Not authorized to perform sts:AssumeRoleWithWebIdentity`
+### 4. Dominio `r.vendelo360.app` en prod (Cloudflare → CloudFront)
+
+El stack de `prod` crea el certificado ACM en `us-east-1`, lo asocia como alias de CloudFront y fija `PublicBaseUrl` a `https://r.vendelo360.app`. Cloudflare solo gestiona DNS; el proxy debe ir **desactivado** (nube gris).
+
+Orden crítico: el despliegue de CloudFormation **espera** a que ACM valide el dominio por DNS.
+
+1. Despliega **prod** desde **Actions → Deploy → Run workflow** (stage `prod`). El stack se queda creando `MetricsCertificate` hasta que exista el CNAME de validación.
+2. En ACM (`us-east-1`) o en los eventos del stack `metrics-prod`, copia el CNAME de validación (`_xxx.r.vendelo360.app` → `_yyy.acm-validations.aws.`).
+3. En Cloudflare → DNS, crea ese CNAME con **Proxy off**.
+4. Espera a que el certificado pase a Issued y el workflow termine. Anota el output `DistributionDomainName` (por ejemplo `dxxxx.cloudfront.net`):
+
+```bash
+aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name metrics-prod \
+  --query "Stacks[0].Outputs[?OutputKey=='DistributionDomainName'].OutputValue" \
+  --output text
+```
+
+5. En Cloudflare, CNAME de tráfico: nombre `r` → valor `dxxxx.cloudfront.net`, otra vez con **Proxy off** (el proxy naranja rompe el certificado ACM y el `Host` de CloudFront).
+6. Comprueba: `https://r.vendelo360.app/health`, el panel, un `/r/{code}` y el snippet de `mt.js`.
+
+Si el rol OIDC se creó antes de añadir `acm:*` a [`backend/resources/github-oidc.yml`](../../backend/resources/github-oidc.yml), vuelve a desplegar ese stack de bootstrap para que el deploy de prod pueda gestionar el certificado.
+
+### 5. Solución de problemas: `Not authorized to perform sts:AssumeRoleWithWebIdentity`
 
 Si el paso **Configurar credenciales AWS por OIDC** falla con `Error: Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity`, la política de confianza del rol rechazó el token OIDC. Comprueba estos puntos:
 

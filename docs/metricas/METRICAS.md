@@ -110,7 +110,6 @@ flowchart LR
   - Deferred deep linking para atribuir instalaciones nuevas.
   - Bot de Telegram que cuenta las uniones reales.
   - Registro manual del número de miembros de los grupos de WhatsApp.
-  - Dominio propio para los enlaces cortos.
   - Invitar usuarios a un tenant y roles.
   - Exportación a CSV.
 
@@ -203,7 +202,7 @@ flowchart LR
 - **Enlaces automáticos e idempotentes**: se sincronizan al crear o editar el mensaje. Los tríos que se quitan se conservan con `active: false` (para no perder historial) y se reactivan si vuelven.
 - **Borrado de mensaje con enlaces bloqueado con 409**: igual que con canales y objetivos. En la práctica, un mensaje con enlaces no se puede borrar.
 - **Cambio de objetivo**: si se cambia la URL de un objetivo, se propaga a sus enlaces (copia de búsqueda incluida). Cambiar el `type` de un objetivo en uso responde 409, para que un enlace corto no pase a ser `?mt=` ni al revés.
-- **URL base de los enlaces cortos**: viene de la variable de entorno `LINK_BASE_URL`. Hasta que exista el dominio propio, es el endpoint de la HTTP API.
+- **URL base de los enlaces cortos**: viene de la variable de entorno `LINK_BASE_URL` (`PublicBaseUrl` / `linkBaseUrl`). En `prod` es `https://r.vendelo360.app`; en `dev`, el hostname de CloudFront.
 - **Enlace inactivo en redirección**: `GET /r/{code}` redirige con 302 y registra el clic con `active: false`, para no romper publicaciones ya hechas ni perder datos.
 - **Vistas previas como evento crudo propio**: se guardan como `PREVIEW#ts#id` (separadas de `CLICK#ts#id`) con TTL de 90 días.
 - **Código inexistente o de tipo `app` en `/r/{code}`**: responde 404, porque la redirección solo existe para objetivos de grupo.
@@ -220,7 +219,7 @@ flowchart LR
 - **Desglose en la misma transacción**: dispositivo y SO se obtienen con un parser propio de `user-agent` y el país desde `CloudFront-Viewer-Country` (o `unknown` si no existe); se agregan como ítems `STATS#D#dim#valor` en la misma `TransactWrite` de cada evento (excluyendo vistas previas).
 - **Agregados al leer y zona horaria (`tz`)**: los totales por mensaje, canal y objetivo se calculan al leer sumando `STATS#TOTAL`. La curva de 48 h parte de `publishedAt` (o del primer evento si no hay) y las comparativas por día de la semana y hora de publicación usan el parámetro `tz` (IANA, por defecto `UTC`), excluyendo mensajes sin `publishedAt`.
 - **Gráficas con Chart de shadcn/ui (Recharts)**: los componentes genéricos `TimeSeriesChart` y `BarComparisonChart` en `components/ui/` envuelven `chart.tsx` de `shadcn/ui`.
-- **Una distribución CloudFront por stage (`dev` y `prod`)**: en el mismo stack de `backend/serverless.yml`, con `PriceClass_All`, comportamientos `/r/*`, `/v1/*` y `/health` hacia la HTTP API (sin caché y sin reenviar `Host`) y el resto hacia un bucket S3 privado con OAC y una CloudFront Function que reescribe rutas del SPA a `/index.html`. Panel, API y `mt.js` comparten esa misma URL pública (`PublicBaseUrl`), que también alimenta `LINK_BASE_URL` mediante `${param:linkBaseUrl}`.
+- **Una distribución CloudFront por stage (`dev` y `prod`)**: en el mismo stack de `backend/serverless.yml`, con `PriceClass_All`, comportamientos `/r/*`, `/v1/*` y `/health` hacia la HTTP API (sin caché y sin reenviar `Host`) y el resto hacia un bucket S3 privado con OAC y una CloudFront Function que reescribe rutas del SPA a `/index.html`. Panel, API y `mt.js` comparten esa misma URL pública (`PublicBaseUrl`), que también alimenta `LINK_BASE_URL` mediante `${param:linkBaseUrl}`. En `prod`, alias `r.vendelo360.app` con certificado ACM (DNS en Cloudflare, proxy off).
 - **Secreto de borde para IP y país**: `EDGE_SECRET` se genera en Secrets Manager y se inyecta como cabecera `x-mt-edge` desde CloudFront. Si `EDGE_SECRET` está definido, `CloudFront-Viewer-Address` y `CloudFront-Viewer-Country` solo se aceptan cuando coincide `x-mt-edge`; en `local` va vacío.
 - **Despliegue con GitHub Actions y OIDC**: `.github/workflows/deploy.yml` ejecuta verificación (`typecheck` y tests) y despliega `dev` en push a `main` y `prod` mediante `workflow_dispatch` (environment `production`), asumiendo un rol creado una sola vez con `backend/resources/github-oidc.yml`.
 
@@ -246,7 +245,7 @@ flowchart LR
 - SDK nativo para móvil y deferred deep linking.
 - Publicación automática.
 - Varios usuarios por tenant y roles.
-- Dominio propio.
+- Dominio personalizado en `dev` y DNS automatizado vía API de Cloudflare.
 - Facturación.
 - Exportaciones.
 - Alertas.

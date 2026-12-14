@@ -59,13 +59,13 @@ Se envía cuando el visitante completa una acción relevante (registro, compra, 
 
 ## Integración web (`mt.js`)
 
-En los despliegues `dev` y `prod`, el panel, `mt.js` y la API comparten la misma URL pública de CloudFront (`PublicBaseUrl`).
+En los despliegues `dev` y `prod`, el panel, `mt.js` y la API comparten la misma URL pública (`PublicBaseUrl`). En `prod` es el dominio propio; en `dev`, el hostname de CloudFront.
 
 ```html
 <script
-  src="https://dxxxx.cloudfront.net/mt.js"
+  src="https://r.vendelo360.app/mt.js"
   data-key="pk_..."
-  data-api="https://dxxxx.cloudfront.net"
+  data-api="https://r.vendelo360.app"
   defer
 ></script>
 ```

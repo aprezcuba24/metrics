@@ -7,6 +7,13 @@ Resources:
         PasswordLength: 32
         ExcludePunctuation: true
 
+  MetricsCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasCustomDomain
+    Properties:
+      DomainName: ${self:custom.publicDomain.${sls:stage}}
+      ValidationMethod: DNS
+
   MetricsWebBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -78,6 +85,19 @@ Resources:
         HttpVersion: http2and3
         PriceClass: PriceClass_All
         DefaultRootObject: index.html
+        Aliases:
+          Fn::If:
+            - HasCustomDomain
+            - - ${self:custom.publicDomain.${sls:stage}}
+            - Ref: AWS::NoValue
+        ViewerCertificate:
+          Fn::If:
+            - HasCustomDomain
+            - AcmCertificateArn:
+                Ref: MetricsCertificate
+              SslSupportMethod: sni-only
+              MinimumProtocolVersion: TLSv1.2_2021
+            - CloudFrontDefaultCertificate: true
         Origins:
           - Id: WebS3Origin
             DomainName:
@@ -195,7 +215,15 @@ Resources:
 Outputs:
   PublicBaseUrl:
     Value:
-      Fn::Sub: https://${MetricsDistribution.DomainName}
+      Fn::If:
+        - HasCustomDomain
+        - https://${self:custom.publicDomain.${sls:stage}}
+        - Fn::Sub: https://${MetricsDistribution.DomainName}
+  DistributionDomainName:
+    Value:
+      Fn::GetAtt:
+        - MetricsDistribution
+        - DomainName
   DistributionId:
     Value:
       Ref: MetricsDistribution
