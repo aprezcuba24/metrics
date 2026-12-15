@@ -31,6 +31,7 @@ describe("events route", () => {
     });
 
     expect(response.status).toBe(202);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(eventsService.ingestEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         publicKey: "pk_123",
@@ -42,6 +43,30 @@ describe("events route", () => {
         visitorId: "v-1",
       }),
     );
+  });
+
+  it("responde el preflight OPTIONS con CORS para el script", async () => {
+    const response = await app.request("/v1/events", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://renierricardo.dev",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type,x-mt-key",
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Access-Control-Allow-Methods")).toContain(
+      "POST",
+    );
+    expect(
+      response.headers.get("Access-Control-Allow-Headers")?.toLowerCase(),
+    ).toContain("x-mt-key");
+    expect(
+      response.headers.get("Access-Control-Allow-Headers")?.toLowerCase(),
+    ).toContain("content-type");
+    expect(eventsService.ingestEvent).not.toHaveBeenCalled();
   });
 
   it("responde 400 si falta code en una visita", async () => {

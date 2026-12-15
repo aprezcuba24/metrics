@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { LambdaEvent } from "@hono/aws-lambda";
+import { cors } from "hono/cors";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { resolveTenantId } from "./lib/auth.js";
 import { HttpError } from "./lib/http.js";
@@ -40,6 +41,14 @@ if (process.env.STAGE === "local") {
   app.route("/local/auth", localAuthRoutes);
 }
 
+app.use(
+  "/v1/events",
+  cors({
+    origin: "*",
+    allowMethods: ["POST", "OPTIONS"],
+    allowHeaders: ["Content-Type", "x-mt-key"],
+  }),
+);
 app.route("/v1/events", eventsRoutes);
 
 app.use("/v1/*", async (c, next) => {

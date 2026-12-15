@@ -79,6 +79,37 @@ Resources:
             - CloudFront-Viewer-Country
             - CloudFront-Viewer-Address
 
+  # CloudFront quita Access-Control-Allow-* de API Gateway; hay que
+  # volver a ponerlas en la respuesta al navegador.
+  MetricsApiCorsResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: metrics-api-cors-${sls:stage}
+        Comment: CORS for mt.js and panel calls through CloudFront
+        CorsConfig:
+          AccessControlAllowCredentials: false
+          AccessControlAllowHeaders:
+            Items:
+              - Authorization
+              - Content-Type
+              - x-mt-key
+              - x-mt-api-key
+          AccessControlAllowMethods:
+            Items:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - POST
+              - PATCH
+              - DELETE
+          AccessControlAllowOrigins:
+            Items:
+              - "*"
+          AccessControlMaxAgeSec: 86400
+          OriginOverride: true
+
   MetricsDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -161,6 +192,8 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId:
               Ref: MetricsApiOriginRequestPolicy
+            ResponseHeadersPolicyId:
+              Ref: MetricsApiCorsResponseHeadersPolicy
           - PathPattern: /v1/*
             TargetOriginId: HttpApiOrigin
             ViewerProtocolPolicy: redirect-to-https
@@ -179,6 +212,8 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId:
               Ref: MetricsApiOriginRequestPolicy
+            ResponseHeadersPolicyId:
+              Ref: MetricsApiCorsResponseHeadersPolicy
           - PathPattern: /mcp
             TargetOriginId: HttpApiOrigin
             ViewerProtocolPolicy: redirect-to-https
@@ -197,6 +232,8 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId:
               Ref: MetricsApiOriginRequestPolicy
+            ResponseHeadersPolicyId:
+              Ref: MetricsApiCorsResponseHeadersPolicy
           - PathPattern: /mcp/*
             TargetOriginId: HttpApiOrigin
             ViewerProtocolPolicy: redirect-to-https
@@ -215,6 +252,8 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId:
               Ref: MetricsApiOriginRequestPolicy
+            ResponseHeadersPolicyId:
+              Ref: MetricsApiCorsResponseHeadersPolicy
           - PathPattern: /health
             TargetOriginId: HttpApiOrigin
             ViewerProtocolPolicy: redirect-to-https
@@ -229,6 +268,8 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId:
               Ref: MetricsApiOriginRequestPolicy
+            ResponseHeadersPolicyId:
+              Ref: MetricsApiCorsResponseHeadersPolicy
 
   MetricsWebBucketPolicy:
     Type: AWS::S3::BucketPolicy
