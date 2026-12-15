@@ -5,6 +5,30 @@ export function eventExpiresAt(now: Date): number {
   return Math.floor(now.getTime() / 1000) + EVENT_TTL_SECONDS;
 }
 
+export const MAX_LANDING_PATH_LENGTH = 200;
+
+/**
+ * Normaliza una ruta de entrada: conserva pathname + query sin el parámetro
+ * `mt` ni el hash, y la trunca para caber en la clave de ordenación.
+ * Devuelve undefined si no es una ruta válida.
+ */
+export function normalizeLandingPath(
+  raw: string | undefined,
+): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return undefined;
+  try {
+    const url = new URL(trimmed, "http://x");
+    url.searchParams.delete("mt");
+    const search = url.searchParams.toString();
+    const path = search ? `${url.pathname}?${search}` : url.pathname;
+    return path.slice(0, MAX_LANDING_PATH_LENGTH);
+  } catch {
+    return undefined;
+  }
+}
+
 export function truncateUserAgent(userAgent: string): string {
   return userAgent.slice(0, MAX_USER_AGENT_LENGTH);
 }

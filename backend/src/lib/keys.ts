@@ -15,6 +15,8 @@ export const STATS_PREFIX = "STATS#";
 export const STATS_TOTAL_SK = "STATS#TOTAL";
 export const STATS_HOUR_PREFIX = "STATS#H#";
 export const STATS_DIM_PREFIX = "STATS#D#";
+export const ENTRY_PREFIX = "ENTRY#";
+export const STATS_PAGE_DAY_PREFIX = "STATS#PD#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -92,8 +94,24 @@ export function statsHourSk(hour: string): string {
   return `${STATS_HOUR_PREFIX}${hour}`;
 }
 
+export function entriesPk(tenantId: string): string {
+  return `${tenantPk(tenantId)}#ENTRIES`;
+}
+
+export function entrySk(ts: string, id: string): string {
+  return `${ENTRY_PREFIX}${ts}#${id}`;
+}
+
+export function pagesStatsPk(tenantId: string): string {
+  return `${tenantPk(tenantId)}#PAGES`;
+}
+
+export function pageDaySk(day: string, path: string): string {
+  return `${STATS_PAGE_DAY_PREFIX}${day}#${path}`;
+}
+
 export function statsDimSk(
-  dim: "device" | "os" | "country",
+  dim: "device" | "os" | "country" | "page",
   value: string,
 ): string {
   return `${STATS_DIM_PREFIX}${dim}#${value}`;

@@ -4,12 +4,24 @@ import type { GoalType } from "./goal.js";
 import type { DeviceType, OsType } from "../lib/userAgent.js";
 
 export type AggregatableEventType = "click" | "preview" | "visit" | "conversion";
-export type StatsDimensionName = "device" | "os" | "country";
+export type StatsDimensionName = "device" | "os" | "country" | "page";
 
 export interface StatsDimensions {
   device: DeviceType;
   os: OsType;
   country: string;
+  page?: string;
+}
+
+export interface AggregatableEntry {
+  PK: string;
+  SK: string;
+  type: "entry";
+  tenantId: string;
+  visitorId: string;
+  path: string;
+  viaMessage?: boolean;
+  ts: string;
 }
 
 export interface AggregatableEvent {
@@ -25,6 +37,7 @@ export interface AggregatableEvent {
   ts: string;
   visitorHash?: string;
   visitorId?: string;
+  path?: string;
   value?: number;
   userAgent?: string;
   country?: string;
@@ -86,6 +99,50 @@ export interface StatsBreakdown {
   device: BreakdownItem[];
   os: BreakdownItem[];
   country: BreakdownItem[];
+  page: BreakdownItem[];
+}
+
+export interface ChannelPagesBreakdown {
+  channelId: string;
+  channelName: string;
+  channelNetwork: ChannelNetwork;
+  total: number;
+  items: BreakdownItem[];
+}
+
+export interface PageEntryRow {
+  path: string;
+  entries: number;
+  viaMessage: number;
+}
+
+export interface PagesStatsResponse {
+  days: number;
+  totalEntries: number;
+  pages: PageEntryRow[];
+}
+
+export const PAGES_STATS_DAYS = [7, 30, 90] as const;
+export const PAGES_STATS_LIMIT = 50;
+
+export const pagesQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .refine(
+      (d) => (PAGES_STATS_DAYS as readonly number[]).includes(d),
+      "Periodo inválido (7, 30 o 90 días)",
+    )
+    .default(30),
+});
+
+export interface PageDayIncrement {
+  eventPk: string;
+  eventSk: string;
+  tenantId: string;
+  day: string;
+  path: string;
+  viaMessage: boolean;
 }
 
 export interface KpiSummary extends CounterTotals {
@@ -122,6 +179,7 @@ export interface MessageStatsResponse {
   hourly: HourlyBucket[];
   links: LinkStatsRow[];
   breakdown: StatsBreakdown;
+  pagesByChannel: ChannelPagesBreakdown[];
 }
 
 export interface MessageOverviewRow extends KpiSummary {

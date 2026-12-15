@@ -7,7 +7,10 @@ import {
 import { docClient, getTableName } from "../lib/dynamo.js";
 import {
   STATS_DIM_PREFIX,
+  STATS_PAGE_DAY_PREFIX,
   linkEventsPk,
+  pageDaySk,
+  pagesStatsPk,
   statsDimSk,
   statsHourSk,
   statsTotalSk,
@@ -17,6 +20,7 @@ import type {
   DimensionRecord,
   HourlyBucket,
   LinkTotalRecord,
+  PageDayIncrement,
   StatsDimensionName,
   StatsIncrement,
 } from "../types/stats.js";
@@ -127,6 +131,9 @@ function buildDimensionUpdates(
     ["os", inc.dimensions.os],
     ["country", inc.dimensions.country],
   ];
+  if (inc.dimensions.page) {
+    entries.push(["page", inc.dimensions.page]);
+  }
 
   return entries.map(([dimension, value]) => ({
     Update: {
@@ -324,17 +331,118 @@ export async function queryDimensions(
   tenantId: string,
   code: string,
 ): Promise<DimensionRecord[]> {
-  const res = await docClient.send(
-    new QueryCommand({
-      TableName: getTableName(),
-      KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-      ExpressionAttributeValues: {
-        ":pk": linkEventsPk(tenantId, code),
-        ":prefix": STATS_DIM_PREFIX,
-      },
-    }),
-  );
-  return (res.Items ?? []).map((item) =>
-    toDimensionRecord(item as Record<string, unknown>),
-  );
+  const items: Record<string, unknown>[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: getTableName(),
+        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+        ExpressionAttributeValues: {
+          ":pk": linkEventsPk(tenantId, code),
+          ":prefix": STATS_DIM_PREFIX,
+        },
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+      }),
+    );
+    items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+    startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return items.map(toDimensionRecord);
+}
+
+export type ApplyPageEntryResult = "applied" | "already_aggregated";
+
+export async function applyPageEntry(
+  inc: PageDayIncrement,
+  nowIso: string,
+): Promise<ApplyPageEntryResult> {
+  const tableName = getTableName();
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: tableName,
+              Key: { PK: inc.eventPk, SK: inc.eventSk },
+              UpdateExpression: "SET aggregatedAt = :now",
+              ConditionExpression:
+                "attribute_exists(PK) AND attribute_not_exists(aggregatedAt)",
+              ExpressionAttributeValues: { ":now": nowIso },
+            },
+          },
+          {
+            Update: {
+              TableName: tableName,
+              Key: {
+                PK: pagesStatsPk(inc.tenantId),
+                SK: pageDaySk(inc.day, inc.path),
+              },
+              UpdateExpression:
+                "SET tenantId = if_not_exists(tenantId, :tenantId), " +
+                "#day = if_not_exists(#day, :day), " +
+                "#path = if_not_exists(#path, :path) " +
+                "ADD entries :one, viaMessage :via",
+              ExpressionAttributeNames: { "#day": "day", "#path": "path" },
+              ExpressionAttributeValues: {
+                ":tenantId": inc.tenantId,
+                ":day": inc.day,
+                ":path": inc.path,
+                ":one": 1,
+                ":via": inc.viaMessage ? 1 : 0,
+              },
+            },
+          },
+        ],
+      }),
+    );
+    return "applied";
+  } catch (err) {
+    if (
+      err instanceof TransactionCanceledException &&
+      err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed"
+    ) {
+      return "already_aggregated";
+    }
+    throw err;
+  }
+}
+
+export interface PageDayRecord {
+  path: string;
+  entries: number;
+  viaMessage: number;
+}
+
+export async function queryPageDays(
+  tenantId: string,
+  fromDay: string,
+  toDay: string,
+): Promise<PageDayRecord[]> {
+  const records: PageDayRecord[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: getTableName(),
+        KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+        ExpressionAttributeValues: {
+          ":pk": pagesStatsPk(tenantId),
+          ":from": `${STATS_PAGE_DAY_PREFIX}${fromDay}#`,
+          ":to": `${STATS_PAGE_DAY_PREFIX}${toDay}#\uffff`,
+        },
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+      }),
+    );
+    for (const item of res.Items ?? []) {
+      records.push({
+        path: item.path as string,
+        entries: toNumber(item.entries),
+        viaMessage: toNumber(item.viaMessage),
+      });
+    }
+    startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return records;
 }

@@ -1,9 +1,11 @@
 import { parseCountryHeader } from "../lib/country.js";
 import { eventExpiresAt } from "../lib/events.js";
 import { parseUserAgent } from "../lib/userAgent.js";
-import { applyStatsIncrement } from "../repositories/stats.js";
+import { applyPageEntry, applyStatsIncrement } from "../repositories/stats.js";
 import type {
+  AggregatableEntry,
   AggregatableEvent,
+  PageDayIncrement,
   StatsDimensions,
   StatsIncrement,
 } from "../types/stats.js";
@@ -70,7 +72,10 @@ export function buildStatsIncrement(
       ...base,
       visits: 1,
       setsFirstEventAt: true,
-      dimensions: extractDimensions(event),
+      dimensions: {
+        ...extractDimensions(event),
+        page: event.path && event.path.length > 0 ? event.path : "unknown",
+      },
       ...(event.visitorId
         ? {
             visitorKey: event.visitorId,
@@ -86,6 +91,37 @@ export function buildStatsIncrement(
     conversionValue: typeof event.value === "number" ? event.value : 0,
     dimensions: extractDimensions(event),
   };
+}
+
+export function utcDay(ts: string, fallback = new Date()): string {
+  const parsed = new Date(ts);
+  const date = Number.isNaN(parsed.getTime()) ? fallback : parsed;
+  return date.toISOString().slice(0, 10);
+}
+
+export function buildPageDayIncrement(
+  entry: AggregatableEntry,
+  now = new Date(),
+): PageDayIncrement {
+  return {
+    eventPk: entry.PK,
+    eventSk: entry.SK,
+    tenantId: entry.tenantId,
+    day: utcDay(entry.ts, now),
+    path: entry.path,
+    viaMessage: entry.viaMessage === true,
+  };
+}
+
+export async function aggregateEntry(
+  entry: AggregatableEntry,
+  now = new Date(),
+): Promise<"applied" | "skipped"> {
+  const result = await applyPageEntry(
+    buildPageDayIncrement(entry, now),
+    now.toISOString(),
+  );
+  return result === "already_aggregated" ? "skipped" : "applied";
 }
 
 export async function aggregateEvent(

@@ -1,9 +1,14 @@
-import { eventExpiresAt, truncateUserAgent } from "../lib/events.js";
+import {
+  eventExpiresAt,
+  normalizeLandingPath,
+  truncateUserAgent,
+} from "../lib/events.js";
 import { HttpError, notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
 import {
   getAttribution,
   putConversion,
+  putEntry,
   putVisitWithAttribution,
 } from "../repositories/events.js";
 import { getLinkByCode } from "../repositories/links.js";
@@ -11,6 +16,7 @@ import { getTenant, getTenantIdByPublicKey } from "../repositories/tenants.js";
 import type {
   Attribution,
   ConversionEvent,
+  EntryEvent,
   IngestEventInput,
   VisitEvent,
 } from "../types/event.js";
@@ -75,12 +81,34 @@ export async function ingestEvent(
   const userAgent = truncateUserAgent(meta.userAgent);
   const expiresAt = eventExpiresAt(now);
 
+  if (input.type === "entry") {
+    const path = normalizeLandingPath(input.path);
+    if (!path) {
+      return { accepted: true, attributed: false };
+    }
+    const entry: EntryEvent = {
+      id: newEntityId(),
+      type: "entry",
+      tenantId: tenant.tenantId,
+      visitorId: input.visitorId,
+      path,
+      viaMessage: input.viaMessage === true,
+      ts,
+      userAgent,
+      ...(meta.country ? { country: meta.country } : {}),
+      expiresAt,
+    };
+    await putEntry(entry);
+    return { accepted: true, attributed: false };
+  }
+
   if (input.type === "visit") {
     const link = await getLinkByCode(input.code!);
     if (!link || link.tenantId !== tenant.tenantId || link.goalType !== "app") {
       throw notFound("Enlace no encontrado");
     }
 
+    const visitPath = normalizeLandingPath(input.path);
     const event: VisitEvent = {
       id: newEntityId(),
       type: "visit",
@@ -92,6 +120,7 @@ export async function ingestEvent(
       goalType: "app",
       active: link.active,
       visitorId: input.visitorId,
+      ...(visitPath ? { path: visitPath } : {}),
       ts,
       userAgent,
       ...(meta.country ? { country: meta.country } : {}),

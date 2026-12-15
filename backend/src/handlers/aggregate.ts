@@ -8,21 +8,40 @@ import type {
 import {
   CLICK_PREFIX,
   CONVERSION_PREFIX,
+  ENTRY_PREFIX,
   PREVIEW_PREFIX,
   VISIT_PREFIX,
 } from "../lib/keys.js";
-import { aggregateEvent } from "../services/aggregate.js";
-import type { AggregatableEvent } from "../types/stats.js";
+import { aggregateEntry, aggregateEvent } from "../services/aggregate.js";
+import type { AggregatableEntry, AggregatableEvent } from "../types/stats.js";
 
 const EVENT_SK_PREFIXES = [
   CLICK_PREFIX,
   PREVIEW_PREFIX,
   VISIT_PREFIX,
   CONVERSION_PREFIX,
+  ENTRY_PREFIX,
 ];
 
 export function isAggregatableSk(sk: string): boolean {
   return EVENT_SK_PREFIXES.some((prefix) => sk.startsWith(prefix));
+}
+
+function parseAggregatableEntry(
+  image: Record<string, unknown>,
+): AggregatableEntry | null {
+  if (
+    typeof image.PK !== "string" ||
+    typeof image.SK !== "string" ||
+    !image.SK.startsWith(ENTRY_PREFIX) ||
+    image.type !== "entry" ||
+    typeof image.tenantId !== "string" ||
+    typeof image.path !== "string" ||
+    typeof image.ts !== "string"
+  ) {
+    return null;
+  }
+  return image as unknown as AggregatableEntry;
 }
 
 function parseAggregatableEvent(
@@ -56,13 +75,18 @@ export async function handler(
     const item = unmarshall(
       record.dynamodb.NewImage as Record<string, AttributeValue>,
     );
-    const parsed = parseAggregatableEvent(item);
-    if (!parsed) {
+    const parsedEntry = parseAggregatableEntry(item);
+    const parsed = parsedEntry ? null : parseAggregatableEvent(item);
+    if (!parsedEntry && !parsed) {
       continue;
     }
 
     try {
-      await aggregateEvent(parsed);
+      if (parsedEntry) {
+        await aggregateEntry(parsedEntry);
+      } else if (parsed) {
+        await aggregateEvent(parsed);
+      }
     } catch (err) {
       console.error("Error agregando evento del Stream", err);
       const itemIdentifier =

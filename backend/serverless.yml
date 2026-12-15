@@ -153,6 +153,7 @@ functions:
                       - prefix: PREVIEW#
                       - prefix: VISIT#
                       - prefix: CONV#
+                      - prefix: ENTRY#
 
 resources:
   - Conditions:

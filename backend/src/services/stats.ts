@@ -7,6 +7,7 @@ import {
   batchGetTotals,
   queryDimensions,
   queryHourly,
+  queryPageDays,
 } from "../repositories/stats.js";
 import type { Channel } from "../types/channel.js";
 import type { Goal } from "../types/goal.js";
@@ -15,6 +16,7 @@ import type { Message } from "../types/message.js";
 import type {
   BreakdownItem,
   ChannelComparisonRow,
+  ChannelPagesBreakdown,
   CounterTotals,
   DimensionRecord,
   GoalComparisonRow,
@@ -25,9 +27,12 @@ import type {
   MessageOverviewRow,
   MessageStatsResponse,
   OverviewStatsResponse,
+  PageEntryRow,
+  PagesStatsResponse,
   StatsBreakdown,
   TimeComparisonRow,
 } from "../types/stats.js";
+import { PAGES_STATS_LIMIT } from "../types/stats.js";
 
 const WEEKDAY_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const WEEKDAY_MAP: Record<string, number> = {
@@ -147,14 +152,17 @@ export function mergeDimensions(records: DimensionRecord[]): StatsBreakdown {
   const device = new Map<string, number>();
   const os = new Map<string, number>();
   const country = new Map<string, number>();
+  const page = new Map<string, number>();
+  const targets: Record<DimensionRecord["dimension"], Map<string, number>> = {
+    device,
+    os,
+    country,
+    page,
+  };
 
   for (const rec of records) {
-    const target =
-      rec.dimension === "device"
-        ? device
-        : rec.dimension === "os"
-          ? os
-          : country;
+    const target = targets[rec.dimension];
+    if (!target) continue;
     target.set(rec.value, (target.get(rec.value) ?? 0) + rec.count);
   }
 
@@ -162,6 +170,80 @@ export function mergeDimensions(records: DimensionRecord[]): StatsBreakdown {
     device: sortBreakdown(device),
     os: sortBreakdown(os),
     country: sortBreakdown(country),
+    page: sortBreakdown(page),
+  };
+}
+
+export function buildPagesByChannel(
+  links: Link[],
+  dimsByLink: DimensionRecord[][],
+  channelsById: Map<string, Channel>,
+): ChannelPagesBreakdown[] {
+  const byChannel = new Map<string, Map<string, number>>();
+
+  links.forEach((link, index) => {
+    for (const rec of dimsByLink[index] ?? []) {
+      if (rec.dimension !== "page") continue;
+      const pages = byChannel.get(link.channelId) ?? new Map<string, number>();
+      pages.set(rec.value, (pages.get(rec.value) ?? 0) + rec.count);
+      byChannel.set(link.channelId, pages);
+    }
+  });
+
+  const rows: ChannelPagesBreakdown[] = [];
+  for (const [channelId, pages] of byChannel) {
+    const channel = channelsById.get(channelId);
+    const items = sortBreakdown(pages);
+    rows.push({
+      channelId,
+      channelName: channel?.name ?? "Canal eliminado",
+      channelNetwork: channel?.network ?? "other",
+      total: items.reduce((sum, item) => sum + item.count, 0),
+      items,
+    });
+  }
+
+  return rows
+    .filter((row) => row.total > 0)
+    .sort(
+      (a, b) => b.total - a.total || a.channelName.localeCompare(b.channelName),
+    );
+}
+
+function dayStringsBack(days: number, now: Date): { from: string; to: string } {
+  const to = now.toISOString().slice(0, 10);
+  const start = new Date(now.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  return { from: start.toISOString().slice(0, 10), to };
+}
+
+export async function getPagesStats(
+  tenantId: string,
+  days: number,
+  now = new Date(),
+): Promise<PagesStatsResponse> {
+  const { from, to } = dayStringsBack(days, now);
+  const records = await queryPageDays(tenantId, from, to);
+
+  const byPath = new Map<string, PageEntryRow>();
+  for (const rec of records) {
+    const row = byPath.get(rec.path) ?? {
+      path: rec.path,
+      entries: 0,
+      viaMessage: 0,
+    };
+    row.entries += rec.entries;
+    row.viaMessage += rec.viaMessage;
+    byPath.set(rec.path, row);
+  }
+
+  const all = Array.from(byPath.values()).sort(
+    (a, b) => b.entries - a.entries || a.path.localeCompare(b.path),
+  );
+
+  return {
+    days,
+    totalEntries: all.reduce((sum, row) => sum + row.entries, 0),
+    pages: all.slice(0, PAGES_STATS_LIMIT),
   };
 }
 
@@ -423,6 +505,7 @@ export async function getMessageStats(
       buildLinkStatsRow(l, totalsMap.get(l.code), channelsById, goalsById),
     ),
     breakdown: mergeDimensions(dimResults.flat()),
+    pagesByChannel: buildPagesByChannel(links, dimResults, channelsById),
   };
 }
 

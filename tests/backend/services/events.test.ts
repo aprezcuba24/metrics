@@ -171,3 +171,73 @@ describe("services/events", () => {
     );
   });
 });
+
+describe("services/events: path y entry", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(tenantsRepo.getTenantIdByPublicKey).mockResolvedValue("t-1");
+    vi.mocked(tenantsRepo.getTenant).mockResolvedValue(tenant);
+  });
+
+  it("guarda el path normalizado en la visita (sin mt) y tolera rutas inválidas", async () => {
+    vi.mocked(linksRepo.getLinkByCode).mockResolvedValue(appLink);
+    vi.mocked(eventsRepo.putVisitWithAttribution).mockResolvedValue();
+
+    await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      {
+        type: "visit",
+        code: "abc123",
+        visitorId: "v-1",
+        path: "/producto?id=5&mt=abc123#frag",
+      },
+    );
+    expect(eventsRepo.putVisitWithAttribution).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: "/producto?id=5" }),
+      expect.anything(),
+    );
+
+    const result = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "visit", code: "abc123", visitorId: "v-1", path: "http://malo" },
+    );
+    expect(result).toEqual({ accepted: true, attributed: true });
+    const lastEvent = vi.mocked(eventsRepo.putVisitWithAttribution).mock
+      .calls.at(-1)?.[0];
+    expect(lastEvent).not.toHaveProperty("path");
+  });
+
+  it("guarda entry sin requerir code y descarta rutas inválidas con 202", async () => {
+    vi.mocked(eventsRepo.putEntry).mockResolvedValue();
+
+    const ok = await ingestEvent(
+      { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+      { type: "entry", visitorId: "v-1", path: "/blog/receta?mt=x", viaMessage: true },
+    );
+    expect(ok).toEqual({ accepted: true, attributed: false });
+    expect(eventsRepo.putEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "entry",
+        tenantId: "t-1",
+        path: "/blog/receta",
+        viaMessage: true,
+      }),
+    );
+
+    vi.mocked(eventsRepo.putEntry).mockClear();
+    await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "entry", visitorId: "v-1", path: "sin-barra" },
+    );
+    expect(eventsRepo.putEntry).not.toHaveBeenCalled();
+  });
+
+  it("entry respeta clave pública y Origin", async () => {
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", origin: "https://otro.com", userAgent: "UA" },
+        { type: "entry", visitorId: "v-1", path: "/" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+});

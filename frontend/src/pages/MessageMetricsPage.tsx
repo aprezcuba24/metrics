@@ -1,5 +1,6 @@
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { LandingPagesCard } from "@/components/metrics/LandingPagesCard";
 import { LinkStatsTable } from "@/components/metrics/LinkStatsTable";
 import { MessageBreakdown } from "@/components/metrics/MessageBreakdown";
 import { MessageHourlyChart } from "@/components/metrics/MessageHourlyChart";
@@ -60,6 +61,10 @@ export function MessageMetricsPage() {
             <MessageHourlyChart hourly={data.hourly} tz={data.tz} />
             <LinkStatsTable links={data.links} />
             <MessageBreakdown breakdown={data.breakdown} />
+            <LandingPagesCard
+              pages={data.breakdown.page ?? []}
+              pagesByChannel={data.pagesByChannel ?? []}
+            />
           </>
         )
       )}

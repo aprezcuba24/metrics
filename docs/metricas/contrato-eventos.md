@@ -21,11 +21,33 @@ Se envía cuando la app se abre desde un enlace que incluye el parámetro de con
   "type": "visit",
   "code": "abc123",
   "visitorId": "550e8400-e29b-41d4-a716-446655440000",
+  "path": "/producto/arroz-1kg?variante=500g",
   "ts": "2026-12-09T15:30:00.000Z"
 }
 ```
 
-### 2. Evento de conversión (`conversion`)
+- `path` es opcional: ruta interna por la que entró el visitante (pathname y query, **sin** el parámetro `mt` ni el dominio; debe empezar por `/`). El servidor elimina `mt` si llega, descarta el hash y trunca a 200 caracteres. Se muestra en las métricas del mensaje (tarjeta "Páginas de entrada", por canal).
+
+### 2. Evento de entrada (`entry`)
+
+Se envía **una vez por sesión**, venga o no el visitante de un enlace con `mt`. Alimenta el ranking "Páginas más visitadas" del Dashboard (primera página de cada sesión en todo el sitio, agregada por día en UTC).
+
+```json
+{
+  "type": "entry",
+  "visitorId": "550e8400-e29b-41d4-a716-446655440000",
+  "path": "/producto/arroz-1kg",
+  "viaMessage": false,
+  "ts": "2026-12-09T15:30:00.000Z"
+}
+```
+
+- `path` es obligatorio (mismas reglas de normalización que en `visit`). Si no es una ruta válida, el evento se acepta (202) pero se descarta.
+- `viaMessage` indica si la sesión llegó con `?mt=`; por defecto `false`.
+- En apps móviles, envíalo al abrir la app (o al iniciar una sesión nueva) con la ruta del deep link (`uri.path` + query sin `mt`), o `/` si no hay.
+- `mt.js` lo envía automáticamente y lo deduplica por sesión.
+
+### 3. Evento de conversión (`conversion`)
 
 Se envía cuando el visitante completa una acción relevante (registro, compra, etc.). No necesita `code`: el servidor lo atribuye al último `code` registrado para ese `visitorId` (último toque). Si el visitante no tiene atribución previa, el evento se descarta silenciosamente.
 
@@ -47,7 +69,7 @@ Se envía cuando el visitante completa una acción relevante (registro, compra, 
 | Código | Significado |
 | --- | --- |
 | `202` | Evento aceptado (incluye conversiones sin atribución previa, que se descartan). |
-| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita o falta `visitorId`). |
+| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita, falta `path` en una entrada o falta `visitorId`). |
 | `401` | Falta `x-mt-key` o la clave pública no existe. |
 | `403` | La petición incluye `Origin` y no figura en los orígenes permitidos del tenant. |
 | `404` | El `code` de la visita no existe, pertenece a otro tenant o no corresponde a un objetivo de tipo `app`. |
@@ -70,7 +92,7 @@ En los despliegues `dev` y `prod`, el panel, `mt.js` y la API comparten la misma
 ></script>
 ```
 
-La visita se registra automáticamente cuando la URL trae `?mt=<code>` (deduplicada por sesión). Para registrar conversiones:
+La visita se registra automáticamente cuando la URL trae `?mt=<code>` (deduplicada por sesión), junto con la ruta de entrada (`path`). Además, `mt.js` envía un evento `entry` por sesión con la primera página abierta, tenga o no `mt`. Para registrar conversiones:
 
 ```js
 window.mt?.track("signup", { value: 1 });
@@ -102,6 +124,27 @@ class MetricsClient(
             prefs.edit().putString("visitor_id", it).apply()
         }
 
+    private fun landingPath(uri: Uri?): String {
+        val path = uri?.path?.takeIf { it.startsWith("/") } ?: "/"
+        val query = uri?.queryParameterNames.orEmpty()
+            .filter { it != "mt" }
+            .joinToString("&") { name -> "$name=${Uri.encode(uri?.getQueryParameter(name).orEmpty())}" }
+        return if (query.isEmpty()) path else "$path?$query"
+    }
+
+    // Llamar una vez por sesión (al abrir la app), con o sin deep link.
+    fun trackEntry(uri: Uri?) {
+        val viaMessage = !uri?.getQueryParameter("mt").isNullOrBlank()
+        send(
+            JSONObject()
+                .put("type", "entry")
+                .put("visitorId", visitorId())
+                .put("path", landingPath(uri))
+                .put("viaMessage", viaMessage)
+                .put("ts", Instant.now().toString())
+        )
+    }
+
     fun handleDeepLink(uri: Uri?) {
         val code = uri?.getQueryParameter("mt")?.trim().orEmpty()
         if (code.isEmpty()) return
@@ -110,6 +153,7 @@ class MetricsClient(
                 .put("type", "visit")
                 .put("code", code)
                 .put("visitorId", visitorId())
+                .put("path", landingPath(uri))
                 .put("ts", Instant.now().toString())
         )
     }
@@ -164,6 +208,31 @@ final class MetricsClient {
         return created
     }
 
+    private func landingPath(_ url: URL?) -> String {
+        guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return "/"
+        }
+        components.queryItems = components.queryItems?.filter { $0.name != "mt" }
+        if components.queryItems?.isEmpty == true { components.queryItems = nil }
+        let path = components.path.hasPrefix("/") ? components.path : "/" + components.path
+        if let query = components.percentEncodedQuery { return "\(path)?\(query)" }
+        return path
+    }
+
+    // Llamar una vez por sesión (al abrir la app), con o sin deep link.
+    func trackEntry(_ url: URL?) {
+        let viaMessage = url
+            .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+            .queryItems?.contains(where: { $0.name == "mt" && !($0.value ?? "").isEmpty }) ?? false
+        send([
+            "type": "entry",
+            "visitorId": visitorId,
+            "path": landingPath(url),
+            "viaMessage": viaMessage,
+            "ts": ISO8601DateFormatter().string(from: Date()),
+        ])
+    }
+
     func handleDeepLink(_ url: URL) {
         guard
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -175,6 +244,7 @@ final class MetricsClient {
             "type": "visit",
             "code": code,
             "visitorId": visitorId,
+            "path": landingPath(url),
             "ts": ISO8601DateFormatter().string(from: Date()),
         ])
     }

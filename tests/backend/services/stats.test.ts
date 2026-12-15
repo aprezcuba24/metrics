@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as statsRepo from "../../../backend/src/repositories/stats.js";
+import type { Channel } from "../../../backend/src/types/channel.js";
+import type { Link } from "../../../backend/src/types/link.js";
 import {
+  buildPagesByChannel,
   conversionRate,
   ctr,
   fillHourlyCurve,
+  getPagesStats,
   groupByPublishHour,
   groupByWeekday,
   mergeDimensions,
@@ -10,6 +15,8 @@ import {
   timeToFirstEvent,
 } from "../../../backend/src/services/stats.js";
 import type { MessageOverviewRow } from "../../../backend/src/types/stats.js";
+
+vi.mock("../../../backend/src/repositories/stats.js");
 
 describe("stats service pure calculations", () => {
   it("calcula CTR y tasa de conversión con protección frente a cero", () => {
@@ -150,5 +157,82 @@ describe("stats service pure calculations", () => {
     const byHour = groupByPublishHour(rows, "Europe/Madrid");
     expect(byHour[0]?.messagesCount).toBe(1);
     expect(byHour[0]?.uniqueVisitors).toBe(3);
+  });
+});
+
+describe("páginas de entrada", () => {
+  it("mergeDimensions agrupa page ordenado por conteo", () => {
+    const merged = mergeDimensions([
+      { dimension: "page", value: "/a", count: 2 },
+      { dimension: "page", value: "/b", count: 5 },
+      { dimension: "page", value: "/a", count: 4 },
+      { dimension: "device", value: "mobile", count: 1 },
+    ]);
+    expect(merged.page).toEqual([
+      { value: "/a", count: 6 },
+      { value: "/b", count: 5 },
+    ]);
+    expect(merged.device).toEqual([{ value: "mobile", count: 1 }]);
+  });
+
+  it("buildPagesByChannel separa canales, ignora otras dimensiones y ordena por total", () => {
+    const link = (code: string, channelId: string) =>
+      ({ code, channelId }) as unknown as Link;
+    const channels = new Map([
+      ["c1", { id: "c1", name: "Grupo A", network: "whatsapp" }],
+      ["c2", { id: "c2", name: "Grupo B", network: "telegram" }],
+    ]) as unknown as Map<string, Channel>;
+
+    const rows = buildPagesByChannel(
+      [link("l1", "c1"), link("l2", "c2"), link("l3", "c1"), link("l4", "c1")],
+      [
+        [
+          { dimension: "page", value: "/a", count: 2 },
+          { dimension: "device", value: "mobile", count: 9 },
+        ],
+        [{ dimension: "page", value: "/x", count: 10 }],
+        [{ dimension: "page", value: "/a", count: 1 }],
+        [],
+      ],
+      channels,
+    );
+
+    expect(rows.map((r) => [r.channelId, r.total])).toEqual([
+      ["c2", 10],
+      ["c1", 3],
+    ]);
+    expect(rows[1].items).toEqual([{ value: "/a", count: 3 }]);
+    expect(rows[1].channelName).toBe("Grupo A");
+  });
+});
+
+describe("getPagesStats", () => {
+  it("suma días, respeta el rango, ordena y limita a 50", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      path: `/p${i}`,
+      entries: 1,
+      viaMessage: 0,
+    }));
+    vi.mocked(statsRepo.queryPageDays).mockResolvedValue([
+      { path: "/top", entries: 3, viaMessage: 1 },
+      { path: "/top", entries: 4, viaMessage: 2 },
+      ...many,
+    ]);
+
+    const res = await getPagesStats(
+      "t1",
+      7,
+      new Date("2026-12-15T10:00:00.000Z"),
+    );
+
+    expect(statsRepo.queryPageDays).toHaveBeenCalledWith(
+      "t1",
+      "2026-12-09",
+      "2026-12-15",
+    );
+    expect(res.days).toBe(7);
+    expect(res.totalEntries).toBe(67);
+    expect(res.pages).toHaveLength(50);
+    expect(res.pages[0]).toEqual({ path: "/top", entries: 7, viaMessage: 3 });
   });
 });

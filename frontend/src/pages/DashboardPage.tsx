@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { ComparisonsGrid } from "@/components/metrics/ComparisonsGrid";
 import { MessageKpis } from "@/components/metrics/MessageKpis";
 import { MessagesStatsTable } from "@/components/metrics/MessagesStatsTable";
+import { TopPagesCard } from "@/components/metrics/TopPagesCard";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/FormError";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -43,6 +44,7 @@ export function DashboardPage() {
           <>
             <MessageKpis kpis={data.totals} />
             <MessagesStatsTable messages={data.messages} />
+            <TopPagesCard />
             <ComparisonsGrid
               byChannel={data.byChannel}
               byGoal={data.byGoal}

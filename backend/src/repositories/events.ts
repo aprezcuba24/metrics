@@ -8,6 +8,8 @@ import {
   attributionSk,
   clickSk,
   conversionSk,
+  entriesPk,
+  entrySk,
   linkEventsPk,
   previewSk,
   tenantPk,
@@ -16,6 +18,7 @@ import {
 import type {
   Attribution,
   ConversionEvent,
+  EntryEvent,
   LinkEvent,
   VisitEvent,
 } from "../types/event.js";
@@ -98,6 +101,19 @@ export async function getAttribution(
     goalId: result.Item.goalId as string,
     updatedAt: result.Item.updatedAt as string,
   };
+}
+
+export async function putEntry(event: EntryEvent): Promise<void> {
+  await docClient.send(
+    new PutCommand({
+      TableName: getTableName(),
+      Item: {
+        PK: entriesPk(event.tenantId),
+        SK: entrySk(event.ts, event.id),
+        ...event,
+      },
+    }),
+  );
 }
 
 export async function putConversion(event: ConversionEvent): Promise<void> {

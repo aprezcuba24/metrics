@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readConfig } from "../../sdk-web/src/config.js";
+import { buildLandingPath, readConfig } from "../../sdk-web/src/config.js";
 import { createMetricsApi } from "../../sdk-web/src/index.js";
 import { sendEvent } from "../../sdk-web/src/transport.js";
 import { getOrCreateVisitorId } from "../../sdk-web/src/visitor.js";
@@ -20,6 +20,7 @@ describe("sdk-web", () => {
 
     const cfg = readConfig(document, {
       ...window.location,
+      pathname: "/producto/arroz",
       search: "?foo=1&mt=code123",
     } as Location);
 
@@ -27,7 +28,16 @@ describe("sdk-web", () => {
       publicKey: "pk_test",
       apiUrl: "https://api.ejemplo.com",
       mtCode: "code123",
+      landingPath: "/producto/arroz?foo=1",
     });
+  });
+
+  it("buildLandingPath quita mt, conserva el resto de la query y omite el hash", () => {
+    expect(buildLandingPath({ pathname: "/producto", search: "?id=5&mt=abc" })).toBe(
+      "/producto?id=5",
+    );
+    expect(buildLandingPath({ pathname: "/", search: "?mt=abc" })).toBe("/");
+    expect(buildLandingPath({ pathname: "/blog", search: "" })).toBe("/blog");
   });
 
   it("getOrCreateVisitorId genera y persiste el mismo ID en localStorage", () => {
@@ -71,6 +81,7 @@ describe("sdk-web", () => {
       publicKey: "pk_test",
       apiUrl: "https://api.ejemplo.com",
       mtCode: "code123",
+      landingPath: "/producto?id=5",
     };
 
     const api1 = createMetricsApi(cfg, {
@@ -84,18 +95,49 @@ describe("sdk-web", () => {
       fetch: fetchMock,
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const visitBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(visitBody).toMatchObject({ type: "visit", code: "code123" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const entryBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(entryBody).toMatchObject({
+      type: "entry",
+      path: "/producto?id=5",
+      viaMessage: true,
+    });
+    const visitBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(visitBody).toMatchObject({
+      type: "visit",
+      code: "code123",
+      path: "/producto?id=5",
+    });
 
     api1.track("signup", { value: 10 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const convBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const convBody = JSON.parse(fetchMock.mock.calls[2][1].body as string);
     expect(convBody).toMatchObject({
       type: "conversion",
       name: "signup",
       value: 10,
       visitorId: visitBody.visitorId,
+    });
+  });
+
+  it("envía un solo entry por sesión con viaMessage=false sin mt y sin visit", () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    const cfg = {
+      publicKey: "pk_test",
+      apiUrl: "https://api.ejemplo.com",
+      mtCode: null,
+      landingPath: "/blog/receta",
+    };
+
+    createMetricsApi(cfg, { localStorage, sessionStorage, fetch: fetchMock });
+    createMetricsApi(cfg, { localStorage, sessionStorage, fetch: fetchMock });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toMatchObject({
+      type: "entry",
+      path: "/blog/receta",
+      viaMessage: false,
     });
   });
 });

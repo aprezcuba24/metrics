@@ -5,6 +5,7 @@ import * as statsService from "../../../backend/src/services/stats.js";
 vi.mock("../../../backend/src/services/stats.js", () => ({
   getOverviewStats: vi.fn(),
   getMessageStats: vi.fn(),
+  getPagesStats: vi.fn(),
 }));
 
 vi.mock("../../../backend/src/lib/auth.js", () => ({
@@ -44,6 +45,24 @@ describe("routes/stats", () => {
     expect(statsService.getOverviewStats).toHaveBeenCalledWith("tenant-1", "UTC");
   });
 
+  it("GET /v1/stats/pages usa 30 días por defecto y valida el periodo", async () => {
+    vi.mocked(statsService.getPagesStats).mockResolvedValue({
+      days: 30,
+      totalEntries: 0,
+      pages: [],
+    });
+
+    const res = await app.request("/v1/stats/pages");
+    expect(res.status).toBe(200);
+    expect(statsService.getPagesStats).toHaveBeenCalledWith("tenant-1", 30);
+
+    await app.request("/v1/stats/pages?days=7");
+    expect(statsService.getPagesStats).toHaveBeenLastCalledWith("tenant-1", 7);
+
+    const bad = await app.request("/v1/stats/pages?days=15");
+    expect(bad.status).toBe(400);
+  });
+
   it("GET /v1/stats/overview rechaza tz inválida con 400", async () => {
     const res = await app.request("/v1/stats/overview?tz=Invalid/Zone");
     expect(res.status).toBe(400);
@@ -69,7 +88,8 @@ describe("routes/stats", () => {
       firstEventAt: null,
       hourly: [],
       links: [],
-      breakdown: { device: [], os: [], country: [] },
+      breakdown: { device: [], os: [], country: [], page: [] },
+      pagesByChannel: [],
     });
 
     const res = await app.request(

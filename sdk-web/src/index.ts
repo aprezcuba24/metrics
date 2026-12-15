@@ -16,24 +16,34 @@ declare global {
   }
 }
 
-function hasRecordedVisit(code: string, storage?: Storage): boolean {
+const ENTRY_KEY = "mt_entry";
+
+function hasRecordedKey(key: string, storage?: Storage): boolean {
   const target = storage ?? (typeof sessionStorage !== "undefined" ? sessionStorage : undefined);
   if (!target) return false;
   try {
-    return target.getItem(`mt_visit_${code}`) === "1";
+    return target.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-function markVisitRecorded(code: string, storage?: Storage): void {
+function markKeyRecorded(key: string, storage?: Storage): void {
   const target = storage ?? (typeof sessionStorage !== "undefined" ? sessionStorage : undefined);
   if (!target) return;
   try {
-    target.setItem(`mt_visit_${code}`, "1");
+    target.setItem(key, "1");
   } catch {
     // Ignorar si sessionStorage no está disponible.
   }
+}
+
+function hasRecordedVisit(code: string, storage?: Storage): boolean {
+  return hasRecordedKey(`mt_visit_${code}`, storage);
+}
+
+function markVisitRecorded(code: string, storage?: Storage): void {
+  markKeyRecorded(`mt_visit_${code}`, storage);
 }
 
 export function createMetricsApi(
@@ -50,6 +60,22 @@ export function createMetricsApi(
 
   const visitorId = getOrCreateVisitorId(deps?.localStorage);
 
+  if (!hasRecordedKey(ENTRY_KEY, deps?.sessionStorage)) {
+    markKeyRecorded(ENTRY_KEY, deps?.sessionStorage);
+    void sendEvent(
+      config.apiUrl,
+      config.publicKey,
+      {
+        type: "entry",
+        visitorId,
+        path: config.landingPath,
+        viaMessage: Boolean(config.mtCode),
+        ts: new Date().toISOString(),
+      },
+      deps?.fetch,
+    );
+  }
+
   if (config.mtCode && !hasRecordedVisit(config.mtCode, deps?.sessionStorage)) {
     markVisitRecorded(config.mtCode, deps?.sessionStorage);
     void sendEvent(
@@ -59,6 +85,7 @@ export function createMetricsApi(
         type: "visit",
         code: config.mtCode,
         visitorId,
+        path: config.landingPath,
         ts: new Date().toISOString(),
       },
       deps?.fetch,

@@ -1,6 +1,8 @@
 export interface EventPayload {
-  type: "visit" | "conversion";
+  type: "visit" | "conversion" | "entry";
   code?: string;
+  path?: string;
+  viaMessage?: boolean;
   visitorId: string;
   name?: string;
   value?: number;

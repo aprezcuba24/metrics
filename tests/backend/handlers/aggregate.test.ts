@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handler, isAggregatableSk } from "../../../backend/src/handlers/aggregate.js";
 
 const mockAggregateEvent = vi.fn();
+const mockAggregateEntry = vi.fn();
 
 vi.mock("../../../backend/src/services/aggregate.js", () => ({
   aggregateEvent: (...args: unknown[]) => mockAggregateEvent(...args),
+  aggregateEntry: (...args: unknown[]) => mockAggregateEntry(...args),
 }));
 
 function makeRecord(
@@ -29,6 +31,7 @@ describe("isAggregatableSk", () => {
     expect(isAggregatableSk("PREVIEW#2026#1")).toBe(true);
     expect(isAggregatableSk("VISIT#2026#1")).toBe(true);
     expect(isAggregatableSk("CONV#2026#1")).toBe(true);
+    expect(isAggregatableSk("ENTRY#2026#1")).toBe(true);
     expect(isAggregatableSk("STATS#TOTAL")).toBe(false);
     expect(isAggregatableSk("VISITOR#abc")).toBe(false);
   });
@@ -91,6 +94,35 @@ describe("aggregate handler", () => {
     expect(mockAggregateEvent).toHaveBeenCalledWith(
       expect.objectContaining({ code: "c1", type: "click" }),
     );
+  });
+
+  it("enruta los eventos ENTRY a aggregateEntry sin exigir code", async () => {
+    mockAggregateEntry.mockResolvedValue("applied");
+
+    const event = {
+      Records: [
+        makeRecord(
+          {
+            PK: "TENANT#t1#ENTRIES",
+            SK: "ENTRY#2026-12-09T15:00:00.000Z#1",
+            type: "entry",
+            tenantId: "t1",
+            visitorId: "v1",
+            path: "/producto/arroz-1kg",
+            viaMessage: false,
+            ts: "2026-12-09T15:00:00.000Z",
+          },
+          { seq: "300" },
+        ),
+      ],
+    } as unknown as DynamoDBStreamEvent;
+
+    const result = await handler(event);
+    expect(result.batchItemFailures).toEqual([]);
+    expect(mockAggregateEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/producto/arroz-1kg", tenantId: "t1" }),
+    );
+    expect(mockAggregateEvent).not.toHaveBeenCalled();
   });
 
   it("reporta en batchItemFailures solo los registros que fallan", async () => {

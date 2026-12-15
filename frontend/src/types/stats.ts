@@ -23,6 +23,27 @@ export interface StatsBreakdown {
   device: BreakdownItem[];
   os: BreakdownItem[];
   country: BreakdownItem[];
+  page: BreakdownItem[];
+}
+
+export interface ChannelPagesBreakdown {
+  channelId: string;
+  channelName: string;
+  channelNetwork: ChannelNetwork;
+  total: number;
+  items: BreakdownItem[];
+}
+
+export interface PageEntryRow {
+  path: string;
+  entries: number;
+  viaMessage: number;
+}
+
+export interface PagesStatsResponse {
+  days: number;
+  totalEntries: number;
+  pages: PageEntryRow[];
 }
 
 export interface KpiSummary extends CounterTotals {
@@ -59,6 +80,7 @@ export interface MessageStatsResponse {
   hourly: HourlyBucket[];
   links: LinkStatsRow[];
   breakdown: StatsBreakdown;
+  pagesByChannel: ChannelPagesBreakdown[];
 }
 
 export interface MessageOverviewRow extends KpiSummary {

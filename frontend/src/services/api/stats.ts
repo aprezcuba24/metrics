@@ -1,5 +1,13 @@
 import { apiFetch } from "./client";
-import type { MessageStatsResponse, OverviewStatsResponse } from "@/types/stats";
+import type {
+  MessageStatsResponse,
+  OverviewStatsResponse,
+  PagesStatsResponse,
+} from "@/types/stats";
+
+export function getPagesStats(days: number): Promise<PagesStatsResponse> {
+  return apiFetch<PagesStatsResponse>(`/v1/stats/pages?days=${days}`);
+}
 
 function withTz(path: string, tz: string): string {
   const params = new URLSearchParams({ tz });

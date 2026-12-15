@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  aggregateEntry,
   aggregateEvent,
+  buildPageDayIncrement,
   buildStatsIncrement,
   hourBucket,
 } from "../../../backend/src/services/aggregate.js";
-import type { AggregatableEvent } from "../../../backend/src/types/stats.js";
+import type {
+  AggregatableEntry,
+  AggregatableEvent,
+} from "../../../backend/src/types/stats.js";
 
 const mockApplyStatsIncrement = vi.fn();
+const mockApplyPageEntry = vi.fn();
 
 vi.mock("../../../backend/src/repositories/stats.js", () => ({
   applyStatsIncrement: (...args: unknown[]) => mockApplyStatsIncrement(...args),
+  applyPageEntry: (...args: unknown[]) => mockApplyPageEntry(...args),
 }));
 
 const baseEvent = {
@@ -87,6 +94,38 @@ describe("buildStatsIncrement", () => {
     expect(inc.visits).toBe(1);
     expect(inc.visitorKey).toBe("vis-1");
     expect(inc.setsFirstEventAt).toBe(true);
+    expect(inc.dimensions?.page).toBe("unknown");
+  });
+
+  it("la visita genera la dimensión page; click y conversión no", () => {
+    const visit = buildStatsIncrement({
+      ...baseEvent,
+      SK: "VISIT#2026-12-09T15:42:10.000Z#e3",
+      type: "visit",
+      goalType: "app",
+      visitorId: "vis-1",
+      path: "/producto/arroz-1kg",
+    });
+    expect(visit.dimensions?.page).toBe("/producto/arroz-1kg");
+
+    const click = buildStatsIncrement({
+      ...baseEvent,
+      SK: "CLICK#2026-12-09T15:42:10.000Z#e1",
+      type: "click",
+      goalType: "telegram",
+      visitorHash: "h",
+    });
+    expect(click.dimensions?.page).toBeUndefined();
+
+    const conv = buildStatsIncrement({
+      ...baseEvent,
+      SK: "CONV#2026-12-09T15:42:10.000Z#e4",
+      type: "conversion",
+      goalType: "app",
+      visitorId: "vis-1",
+      path: "/ignorada",
+    });
+    expect(conv.dimensions?.page).toBeUndefined();
   });
 
   it("construye incremento para conversion con valor", () => {
@@ -163,5 +202,45 @@ describe("aggregateEvent", () => {
     expect(mockApplyStatsIncrement).toHaveBeenCalledTimes(2);
     expect(mockApplyStatsIncrement.mock.calls[0][1].includeVisitor).toBe(true);
     expect(mockApplyStatsIncrement.mock.calls[1][1].includeVisitor).toBe(false);
+  });
+});
+
+describe("aggregateEntry", () => {
+  const entry: AggregatableEntry = {
+    PK: "TENANT#t1#ENTRIES",
+    SK: "ENTRY#2026-12-09T23:59:59.000Z#e9",
+    type: "entry",
+    tenantId: "t1",
+    visitorId: "vis-1",
+    path: "/producto/arroz-1kg",
+    viaMessage: true,
+    ts: "2026-12-09T23:59:59.000Z",
+  };
+
+  beforeEach(() => {
+    mockApplyPageEntry.mockReset();
+  });
+
+  it("construye el incremento diario en UTC con viaMessage", () => {
+    expect(buildPageDayIncrement(entry)).toEqual({
+      eventPk: entry.PK,
+      eventSk: entry.SK,
+      tenantId: "t1",
+      day: "2026-12-09",
+      path: "/producto/arroz-1kg",
+      viaMessage: true,
+    });
+    expect(
+      buildPageDayIncrement({ ...entry, viaMessage: undefined }).viaMessage,
+    ).toBe(false);
+  });
+
+  it("aplica la entrada y omite si ya estaba agregada (idempotente)", async () => {
+    mockApplyPageEntry.mockResolvedValueOnce("applied");
+    expect(await aggregateEntry(entry)).toBe("applied");
+
+    mockApplyPageEntry.mockResolvedValueOnce("already_aggregated");
+    expect(await aggregateEntry(entry)).toBe("skipped");
+    expect(mockApplyPageEntry).toHaveBeenCalledTimes(2);
   });
 });

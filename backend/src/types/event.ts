@@ -31,6 +31,20 @@ export interface VisitEvent {
   goalType: "app";
   active: boolean;
   visitorId: string;
+  path?: string;
+  ts: string;
+  userAgent: string;
+  country?: string;
+  expiresAt: number;
+}
+
+export interface EntryEvent {
+  id: string;
+  type: "entry";
+  tenantId: string;
+  visitorId: string;
+  path: string;
+  viaMessage: boolean;
   ts: string;
   userAgent: string;
   country?: string;
@@ -67,9 +81,11 @@ export interface Attribution {
 
 export const ingestEventSchema = z
   .object({
-    type: z.enum(["visit", "conversion"]),
+    type: z.enum(["visit", "conversion", "entry"]),
     code: z.string().trim().min(1).max(64).optional(),
     visitorId: z.string().trim().min(1, "visitorId es requerido").max(128),
+    path: z.string().trim().min(1).max(2048).optional(),
+    viaMessage: z.boolean().optional(),
     name: z.string().trim().min(1).max(100).optional(),
     value: z.number().finite().optional(),
     ts: z.string().datetime({ offset: true }).optional(),
@@ -80,6 +96,13 @@ export const ingestEventSchema = z
         code: z.ZodIssueCode.custom,
         path: ["code"],
         message: "code es requerido para eventos de visita",
+      });
+    }
+    if (data.type === "entry" && !data.path) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["path"],
+        message: "path es requerido para eventos de entrada",
       });
     }
   });

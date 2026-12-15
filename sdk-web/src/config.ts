@@ -2,6 +2,15 @@ export interface SdkConfig {
   publicKey: string;
   apiUrl: string;
   mtCode: string | null;
+  landingPath: string;
+}
+
+export function buildLandingPath(loc: Pick<Location, "pathname" | "search">): string {
+  const pathname = loc.pathname || "/";
+  const params = new URLSearchParams(loc.search ?? "");
+  params.delete("mt");
+  const query = params.toString();
+  return query ? `${pathname}?${query}` : pathname;
 }
 
 export function readConfig(
@@ -25,5 +34,6 @@ export function readConfig(
     publicKey,
     apiUrl,
     mtCode: rawCode.length > 0 ? rawCode : null,
+    landingPath: buildLandingPath(loc),
   };
 }
