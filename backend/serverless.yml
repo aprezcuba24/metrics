@@ -118,6 +118,12 @@ functions:
           path: /v1/events
           method: POST
       - httpApi:
+          path: /mcp
+          method: ANY
+      - httpApi:
+          path: /mcp/{proxy+}
+          method: ANY
+      - httpApi:
           path: /v1/{proxy+}
           method: ANY
   postConfirmation:

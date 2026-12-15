@@ -9,6 +9,7 @@ import { eventsRoutes } from "./routes/events.js";
 import { goalsRoutes } from "./routes/goals.js";
 import { healthRoutes } from "./routes/health.js";
 import { localAuthRoutes } from "./routes/localAuth.js";
+import { mcpRoutes } from "./routes/mcp.js";
 import { messagesRoutes } from "./routes/messages.js";
 import { redirectRoutes } from "./routes/redirect.js";
 import { settingsRoutes } from "./routes/settings.js";
@@ -33,6 +34,7 @@ app.notFound((c) => c.json({ error: "Ruta no encontrada" }, 404));
 
 app.route("/health", healthRoutes);
 app.route("/r", redirectRoutes);
+app.route("/mcp", mcpRoutes);
 
 if (process.env.STAGE === "local") {
   app.route("/local/auth", localAuthRoutes);

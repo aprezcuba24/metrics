@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": {
-    "metrics-mcp": "./dist/index.js"
+  "exports": {
+    ".": {
+      "types": "./src/http.ts",
+      "import": "./src/http.ts",
+      "default": "./src/http.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit --pretty false",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --banner:js=\"#!/usr/bin/env node\" --outfile=dist/index.js && chmod +x dist/index.js",
-    "start": "node dist/index.js"
+    "build": "esbuild src/http.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/http.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",

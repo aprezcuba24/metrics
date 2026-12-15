@@ -37,18 +37,15 @@ Se extienden el backend (autorización y CRUD de claves) y el frontend (la tarje
 
 ## Dónde vive
 
-Nuevo workspace `mcp/` (TypeScript, Node 22), añadido a `package.json`. Transporte stdio con `@modelcontextprotocol/sdk`. Arranque: `node mcp/dist/index.js` tras `npm run build -w mcp`.
-
-El proceso del MCP depende de la API. La redirección, la ingesta y el panel siguen igual si el MCP no está registrado.
+Workspace `mcp/` (TypeScript): handler Streamable HTTP (`handleMcpHttp`) montado en la Lambda `main` en `/mcp`. Cursor se conecta a `{PublicBaseUrl}/mcp` con `x-mt-api-key`.
 
 ```mermaid
 flowchart LR
-  dev[DesarrolladorEnCursor] --> agent[Agente]
-  agent --> mcp[McpMetrics]
-  mcp -->|"x-mt-api-key"| api[ApiPrivadaV1]
-  api --> ddb[(DynamoDB)]
-  mcp -->|snippet_y_enlaces| agent
-  agent --> sitio[CodigoDelSitio]
+  cursor[Cursor] -->|"POST /mcp + x-mt-api-key"| cf[CloudFront]
+  cf --> lambda[LambdaMain]
+  lambda -->|"/v1 con la misma clave"| cf
+  lambda -->|snippet_y_enlaces| cursor
+  cursor --> sitio[CodigoDelSitio]
 ```
 
 ## Arquitectura
@@ -73,10 +70,7 @@ flowchart LR
   - Sin clave ni JWT: 401.
 - **CloudFront y CORS**: `x-mt-api-key` entra en la lista blanca de `MetricsApiOriginRequestPolicy` y en `allowedHeaders` del `httpApi`. Si no, la cabecera no llega a la Lambda en `dev` y `prod`.
 - **Frontend**: tarjeta «Clave de API» en Configuración. Componente en `frontend/src/components/settings/`, estado en un hook, `fetch` en `frontend/src/services/api/`. La página solo compone. Crear pide un nombre; el secreto se muestra una vez, con copiar, y el texto deja claro que no es la clave pública. La lista muestra nombre, prefijo y fecha, y permite revocar.
-- **Entorno del MCP** (la clave solo en memoria del proceso):
-  - `METRICS_API_URL` (obligatoria). Es la URL pública del stage, la misma del panel. El cliente llama a `{METRICS_API_URL}/v1/...` y el snippet usa esa misma origen en `src` (`/mt.js`) y en `data-api`.
-  - `METRICS_API_KEY` (obligatoria). Se envía como `x-mt-api-key`.
-  - No hay modo Cognito, ni contraseña, ni pool, ni `METRICS_ID_TOKEN`. En local se crea la clave desde el panel local y se usa la misma cabecera.
+- **MCP por HTTP**: `ANY /mcp` en la Lambda (fuera del middleware de `/v1`). Auth con `x-mt-api-key`. Transporte sin sesión y `enableJsonResponse: true`. Las herramientas llaman a `/v1` con `LINK_BASE_URL` y la misma clave. CloudFront enruta `/mcp` y `/mcp/*` a la API.
 - **Herramientas** (nombres estables):
   - `get_settings`, `set_allowed_origins` (sustituye la lista, igual que el `PUT`).
   - `list_channels`, `create_channel`, `update_channel`, `delete_channel`.
@@ -97,7 +91,7 @@ flowchart LR
 - **Varios sitios**: el mismo tenant (el de la clave). Cada sitio es otro origen y otro objetivo `app`. Cambiar de organización es cambiar `METRICS_API_KEY`, no un parámetro de la herramienta.
 - **El proceso del MCP no edita el repo del sitio.** No tiene ese directorio. Quien instala el script es el agente de Cursor que tiene el proyecto abierto, siguiendo `install`, también cuando el sitio todavía no tiene métricas.
 - **Tests**: en `tests/backend/`, alta (el secreto solo en el POST), listado sin secreto, revocación, 401 con clave desconocida, 401 si la clave llama a `/v1/api-keys`, y JWT de `dev`/`prod` rechazado si la firma no vale. En `tests/frontend/`, el hook de claves. En `tests/mcp/`, `fetch` simulado: la cabecera `x-mt-api-key`, alta cuando no hay origen ni objetivo (`created` e `install`), idempotencia de `configure_site`, forma del snippet y paso de errores HTTP.
-- **Registro**: `mcp/README.md` con el bloque para el `mcp.json` de Cursor (comando, args y env). Sin secretos en el repo.
+- **Registro**: `mcp/README.md` y la página Documentación del panel con `url` + `headers` (sin proceso local).
 
 ## Decisiones cerradas
 
@@ -124,7 +118,7 @@ flowchart LR
 - Alta de usuarios, invitación a un tenant o elección de tenant en la herramienta.
 - Login del MCP con contraseña, SRP o un JWT pegado a mano.
 - Ingesta (`POST /v1/events`) y redirección (`GET /r/{code}`).
-- Despliegue del MCP como servicio remoto. Es un proceso local stdio.
+- Transporte stdio local del MCP (sustituido por HTTP en el servidor).
 
 ## Checklist
 

@@ -14,11 +14,9 @@ function buildMcpConfig(apiUrl: string): string {
     {
       mcpServers: {
         metrics: {
-          command: "node",
-          args: ["/ABS/PATH/TO/METRICS/app/mcp/dist/index.js"],
-          env: {
-            METRICS_API_URL: baseUrl,
-            METRICS_API_KEY: "mk_…",
+          url: `${baseUrl}/mcp`,
+          headers: {
+            "x-mt-api-key": "mk_…",
           },
         },
       },
@@ -31,6 +29,7 @@ function buildMcpConfig(apiUrl: string): string {
 export function McpSetupDoc() {
   const apiUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
   const configJson = buildMcpConfig(apiUrl);
+  const mcpUrl = `${apiUrl || "https://r.vendelo360.app"}/mcp`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -39,11 +38,11 @@ export function McpSetupDoc() {
           Cómo configurar el MCP
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          El MCP de métricas es un servidor local que Cursor usa para configurar
-          un sitio (orígenes, objetivos, canales, mensajes y el script{" "}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">mt.js</code>)
-          sin entrar al panel. Se autentica con una clave de API; no uses tu
-          contraseña.
+          El MCP de métricas está publicado en este servidor. Cursor se conecta
+          por HTTP a{" "}
+          <code className="rounded bg-muted px-1 py-0.5 text-xs">{mcpUrl}</code>{" "}
+          con tu clave de API. No hace falta clonar el repositorio ni ejecutar
+          nada en local.
         </p>
       </section>
 
@@ -74,7 +73,8 @@ export function McpSetupDoc() {
               ) y pulsa <strong>Crear clave</strong>.
             </li>
             <li>
-              Copia el secreto <code className="rounded bg-muted px-1 py-0.5 text-xs">mk_…</code>{" "}
+              Copia el secreto{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs">mk_…</code>{" "}
               de inmediato: solo se muestra una vez.
             </li>
           </ol>
@@ -86,33 +86,11 @@ export function McpSetupDoc() {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>2. Compilar el servidor MCP</CardTitle>
-          <CardDescription>
-            En la raíz del repositorio de métricas
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <pre className="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
-            <code>{`npm install
-npm run build -w mcp`}</code>
-          </pre>
-          <p className="text-muted-foreground">
-            El binario queda en{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">
-              mcp/dist/index.js
-            </code>
-            . Necesitas Node 22+.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
           <div>
-            <CardTitle>3. Registrar el MCP en Cursor</CardTitle>
+            <CardTitle>2. Registrar el MCP en Cursor</CardTitle>
             <CardDescription>
-              Añade el servidor en tu configuración de MCP
+              Servidor remoto con URL y cabecera de autenticación
             </CardDescription>
           </div>
           <CopyButton text={configJson} ariaLabel="Copiar configuración MCP" />
@@ -131,16 +109,13 @@ npm run build -w mcp`}</code>
               ).
             </li>
             <li>
-              Sustituye{" "}
+              Añade el servidor con la URL{" "}
               <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                /ABS/PATH/TO/METRICS/app
+                {mcpUrl}
               </code>{" "}
-              por la ruta absoluta de este proyecto en tu máquina.
-            </li>
-            <li>
-              Pon tu clave real en{" "}
+              y tu clave en{" "}
               <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                METRICS_API_KEY
+                x-mt-api-key
               </code>
               .
             </li>
@@ -153,44 +128,18 @@ npm run build -w mcp`}</code>
             <code>{configJson}</code>
           </pre>
 
-          <div className="space-y-2">
-            <p className="font-medium">Variables</p>
-            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 text-xs text-foreground">
-                  METRICS_API_URL
-                </code>
-                : URL pública de este entorno (panel, API y{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                  mt.js
-                </code>
-                ).
-              </li>
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 text-xs text-foreground">
-                  METRICS_API_KEY
-                </code>
-                : secreto{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                  mk_…
-                </code>{" "}
-                creado en Configuración.
-              </li>
-            </ul>
-            <p className="text-muted-foreground">
-              Para API local:{" "}
-              <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                METRICS_API_URL=http://localhost:3000
-              </code>{" "}
-              y una clave creada en el panel local.
-            </p>
-          </div>
+          <p className="text-muted-foreground">
+            Sustituye{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">mk_…</code>{" "}
+            por el secreto que copiaste en Configuración. No hace falta instalar
+            Node ni compilar nada en tu máquina.
+          </p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>4. Usarlo desde un sitio</CardTitle>
+          <CardTitle>3. Usarlo desde un sitio</CardTitle>
           <CardDescription>
             En el repo del sitio que quieres medir
           </CardDescription>
