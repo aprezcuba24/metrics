@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   LayoutDashboard,
   MessageSquare,
   Radio,
@@ -20,4 +21,5 @@ export const NAVIGATION: NavItem[] = [
   { label: "Canales", to: "/channels", icon: Radio },
   { label: "Objetivos", to: "/goals", icon: Target },
   { label: "Configuración", to: "/settings", icon: Settings },
+  { label: "Documentación", to: "/docs", icon: BookOpen },
 ];

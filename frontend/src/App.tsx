@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { ChannelsPage } from "@/pages/ChannelsPage";
 import { ConfirmPage } from "@/pages/ConfirmPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { DocsPage } from "@/pages/DocsPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { GoalsPage } from "@/pages/GoalsPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -65,6 +66,7 @@ export function App() {
                 <Route path="/channels" element={<ChannelsPage />} />
                 <Route path="/goals" element={<GoalsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/docs" element={<DocsPage />} />
                 <Route
                   path="/metrics/messages/:id"
                   element={<MessageMetricsPage />}
