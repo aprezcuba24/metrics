@@ -99,8 +99,8 @@ flowchart LR
 - [x] **1. Captura.** El `entry` guarda sitio resuelto y fuente clasificada. `mt.js` envía el referrer. El contrato explica `site` para nativo. [`01-captura.md`](01-captura.md).
 - [x] **2. Agregación.** El contador diario suma por sitio y por fuente, y los totales viejos siguen leyéndose. [`02-agregacion.md`](02-agregacion.md).
 - [x] **3. Lectura.** `GET /v1/stats/pages` devuelve sitios, ruta, parámetros y conteos. [`03-lectura.md`](03-lectura.md).
-- [ ] **4. Dashboard.** Selector de sitio, parámetros legibles y porcentajes de fuente.
+- [x] **4. Dashboard.** Selector de sitio, parámetros legibles y porcentajes de fuente. [`04-dashboard.md`](04-dashboard.md).
 
 ## Siguiente paso
 
-Abrir el **punto 4** con un plan corto en `docs/paginas-sitio/04-dashboard.md`.
+Ninguno: la checklist está completa.
