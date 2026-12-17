@@ -30,7 +30,7 @@ Se envía cuando la app se abre desde un enlace que incluye el parámetro de con
 
 ### 2. Evento de entrada (`entry`)
 
-Se envía **una vez por sesión**, venga o no el visitante de un enlace con `mt`. Alimenta el ranking "Páginas más visitadas" del Dashboard (primera página de cada sesión en todo el sitio, agregada por día en UTC).
+Se envía **una vez por sesión**, venga o no el visitante de un enlace con `mt`. Alimenta el ranking "Páginas más visitadas" del Dashboard (primera página de cada sesión, agregada por día en UTC y por sitio).
 
 ```json
 {
@@ -38,14 +38,18 @@ Se envía **una vez por sesión**, venga o no el visitante de un enlace con `mt`
   "visitorId": "550e8400-e29b-41d4-a716-446655440000",
   "path": "/producto/arroz-1kg",
   "viaMessage": false,
+  "referrer": "https://www.google.com/",
+  "site": "550e8400-e29b-41d4-a716-446655440001",
   "ts": "2026-12-09T15:30:00.000Z"
 }
 ```
 
 - `path` es obligatorio (mismas reglas de normalización que en `visit`). Si no es una ruta válida, el evento se acepta (202) pero se descarta.
 - `viaMessage` indica si la sesión llegó con `?mt=`; por defecto `false`.
-- En apps móviles, envíalo al abrir la app (o al iniciar una sesión nueva) con la ruta del deep link (`uri.path` + query sin `mt`), o `/` si no hay.
-- `mt.js` lo envía automáticamente y lo deduplica por sesión.
+- `referrer` es opcional. En web, `mt.js` envía `document.referrer`. El servidor lo usa para clasificar la fuente (Google orgánico, IA, otro, directo) y **no lo guarda**.
+- `site` es opcional y solo aplica a clientes **sin** cabecera `Origin` (apps nativas): debe ser el **id del objetivo** `type: app` de ese tenant. Si la petición trae `Origin`, el servidor ignora `site` y resuelve el sitio con ese origen. Si no hay `Origin` ni `site`, la entrada se acepta y queda en «Sin sitio».
+- En apps móviles, envíalo al abrir la app (o al iniciar una sesión nueva) con la ruta del deep link (`uri.path` + query sin `mt`), o `/` si no hay, y con `site` igual al id del objetivo app.
+- `mt.js` lo envía automáticamente y lo deduplica por sesión (no envía `site`).
 
 ### 3. Evento de conversión (`conversion`)
 
@@ -69,7 +73,7 @@ Se envía cuando el visitante completa una acción relevante (registro, compra, 
 | Código | Significado |
 | --- | --- |
 | `202` | Evento aceptado (incluye conversiones sin atribución previa, que se descartan). |
-| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita, falta `path` en una entrada o falta `visitorId`). |
+| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita, falta `path` en una entrada, falta `visitorId`, o `site` no es un objetivo app del tenant). |
 | `401` | Falta `x-mt-key` o la clave pública no existe. |
 | `403` | La petición incluye `Origin` y no figura en los orígenes permitidos del tenant. |
 | `404` | El `code` de la visita no existe, pertenece a otro tenant o no corresponde a un objetivo de tipo `app`. |
@@ -115,6 +119,8 @@ class MetricsClient(
     private val context: Context,
     private val apiUrl: String,
     private val publicKey: String,
+    /** Id del objetivo `app` de este tenant (campo `site` en el entry). */
+    private val siteGoalId: String,
     private val http: OkHttpClient = OkHttpClient(),
 ) {
     private val prefs = context.getSharedPreferences("metrics_sdk", Context.MODE_PRIVATE)
@@ -141,6 +147,7 @@ class MetricsClient(
                 .put("visitorId", visitorId())
                 .put("path", landingPath(uri))
                 .put("viaMessage", viaMessage)
+                .put("site", siteGoalId)
                 .put("ts", Instant.now().toString())
         )
     }
@@ -194,9 +201,13 @@ final class MetricsClient {
     private let publicKey: String
     private let defaults = UserDefaults.standard
 
-    init(apiUrl: String, publicKey: String) {
+    /// Id del objetivo `app` de este tenant (campo `site` en el entry).
+    private let siteGoalId: String
+
+    init(apiUrl: String, publicKey: String, siteGoalId: String) {
         self.apiUrl = apiUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.publicKey = publicKey
+        self.siteGoalId = siteGoalId
     }
 
     var visitorId: String {
@@ -229,6 +240,7 @@ final class MetricsClient {
             "visitorId": visitorId,
             "path": landingPath(url),
             "viaMessage": viaMessage,
+            "site": siteGoalId,
             "ts": ISO8601DateFormatter().string(from: Date()),
         ])
     }

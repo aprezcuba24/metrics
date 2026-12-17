@@ -5,12 +5,18 @@ import {
 } from "../lib/events.js";
 import { HttpError, notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
+import { classifyEntrySource } from "../lib/referrer.js";
+import {
+  resolveSiteKey,
+  siteOriginFromKey,
+} from "../lib/site.js";
 import {
   getAttribution,
   putConversion,
   putEntry,
   putVisitWithAttribution,
 } from "../repositories/events.js";
+import { listGoals } from "../repositories/goals.js";
 import { getLinkByCode } from "../repositories/links.js";
 import { getTenant, getTenantIdByPublicKey } from "../repositories/tenants.js";
 import type {
@@ -86,13 +92,34 @@ export async function ingestEvent(
     if (!path) {
       return { accepted: true, attributed: false };
     }
+
+    const goals = await listGoals(tenant.tenantId);
+    const requestOrigin =
+      meta.origin && meta.origin.trim().length > 0
+        ? normalizeOrigin(meta.origin)
+        : null;
+    const siteKey = resolveSiteKey({
+      requestOrigin,
+      bodySite: input.site,
+      appGoals: goals,
+    });
+    const viaMessage = input.viaMessage === true;
+    const source = classifyEntrySource({
+      viaMessage,
+      referrer: input.referrer,
+      path,
+      siteOrigin: siteOriginFromKey(siteKey, goals),
+    });
+
     const entry: EntryEvent = {
       id: newEntityId(),
       type: "entry",
       tenantId: tenant.tenantId,
       visitorId: input.visitorId,
       path,
-      viaMessage: input.viaMessage === true,
+      viaMessage,
+      siteKey,
+      source,
       ts,
       userAgent,
       ...(meta.country ? { country: meta.country } : {}),

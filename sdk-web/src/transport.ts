@@ -3,6 +3,7 @@ export interface EventPayload {
   code?: string;
   path?: string;
   viaMessage?: boolean;
+  referrer?: string;
   visitorId: string;
   name?: string;
   value?: number;

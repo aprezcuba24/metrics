@@ -21,6 +21,8 @@ export interface AggregatableEntry {
   visitorId: string;
   path: string;
   viaMessage?: boolean;
+  siteKey?: string;
+  source?: string;
   ts: string;
 }
 

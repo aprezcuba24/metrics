@@ -1,0 +1,73 @@
+import { HttpError } from "./http.js";
+import type { Goal } from "../types/goal.js";
+
+export const UNKNOWN_SITE_KEY = "unknown";
+
+export function originOfUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function goalSiteKey(goalId: string): string {
+  return `goal:${goalId}`;
+}
+
+export function originSiteKey(origin: string): string {
+  return `origin:${origin}`;
+}
+
+export function siteOriginFromKey(
+  siteKey: string,
+  appGoals: Pick<Goal, "id" | "url">[],
+): string | undefined {
+  if (siteKey.startsWith("origin:")) {
+    return siteKey.slice("origin:".length) || undefined;
+  }
+  if (siteKey.startsWith("goal:")) {
+    const id = siteKey.slice("goal:".length);
+    const goal = appGoals.find((g) => g.id === id);
+    return goal ? (originOfUrl(goal.url) ?? undefined) : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Resuelve el siteKey de un entry.
+ * Con Origin de petición se ignora `bodySite`.
+ * Sin Origin, `bodySite` debe ser el id de un objetivo app del tenant.
+ */
+export function resolveSiteKey(input: {
+  requestOrigin?: string | null;
+  bodySite?: string;
+  appGoals: Pick<Goal, "id" | "type" | "url">[];
+}): string {
+  const apps = input.appGoals.filter((g) => g.type === "app");
+
+  if (input.requestOrigin) {
+    const matches = apps.filter(
+      (g) => originOfUrl(g.url) === input.requestOrigin,
+    );
+    if (matches.length === 1) {
+      return goalSiteKey(matches[0]!.id);
+    }
+    return originSiteKey(input.requestOrigin);
+  }
+
+  const bodySite = input.bodySite?.trim();
+  if (bodySite) {
+    const goal = apps.find((g) => g.id === bodySite);
+    if (!goal) {
+      throw new HttpError(400, "site inválido");
+    }
+    return goalSiteKey(goal.id);
+  }
+
+  return UNKNOWN_SITE_KEY;
+}

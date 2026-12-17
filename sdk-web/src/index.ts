@@ -52,6 +52,7 @@ export function createMetricsApi(
     localStorage?: Storage;
     sessionStorage?: Storage;
     fetch?: typeof fetch;
+    referrer?: string;
   },
 ): MetricsApi {
   if (!config) {
@@ -59,6 +60,9 @@ export function createMetricsApi(
   }
 
   const visitorId = getOrCreateVisitorId(deps?.localStorage);
+  const referrer =
+    deps?.referrer ??
+    (typeof document !== "undefined" ? document.referrer : "");
 
   if (!hasRecordedKey(ENTRY_KEY, deps?.sessionStorage)) {
     markKeyRecorded(ENTRY_KEY, deps?.sessionStorage);
@@ -70,6 +74,7 @@ export function createMetricsApi(
         visitorId,
         path: config.landingPath,
         viaMessage: Boolean(config.mtCode),
+        ...(referrer.trim() ? { referrer: referrer.trim() } : {}),
         ts: new Date().toISOString(),
       },
       deps?.fetch,

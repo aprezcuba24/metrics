@@ -1,13 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../../backend/src/lib/http.js";
 import * as eventsRepo from "../../../backend/src/repositories/events.js";
+import * as goalsRepo from "../../../backend/src/repositories/goals.js";
 import * as linksRepo from "../../../backend/src/repositories/links.js";
 import * as tenantsRepo from "../../../backend/src/repositories/tenants.js";
 import { ingestEvent } from "../../../backend/src/services/events.js";
 
 vi.mock("../../../backend/src/repositories/events.js");
+vi.mock("../../../backend/src/repositories/goals.js");
 vi.mock("../../../backend/src/repositories/links.js");
 vi.mock("../../../backend/src/repositories/tenants.js");
+
+const appGoal = {
+  id: "g-1",
+  tenantId: "t-1",
+  name: "Mi app",
+  type: "app" as const,
+  url: "https://miapp.com",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
 
 const tenant = {
   tenantId: "t-1",
@@ -177,6 +189,7 @@ describe("services/events: path y entry", () => {
     vi.clearAllMocks();
     vi.mocked(tenantsRepo.getTenantIdByPublicKey).mockResolvedValue("t-1");
     vi.mocked(tenantsRepo.getTenant).mockResolvedValue(tenant);
+    vi.mocked(goalsRepo.listGoals).mockResolvedValue([appGoal]);
   });
 
   it("guarda el path normalizado en la visita (sin mt) y tolera rutas inválidas", async () => {
@@ -221,8 +234,12 @@ describe("services/events: path y entry", () => {
         tenantId: "t-1",
         path: "/blog/receta",
         viaMessage: true,
+        siteKey: "goal:g-1",
+        source: "message",
       }),
     );
+    const saved = vi.mocked(eventsRepo.putEntry).mock.calls[0]?.[0];
+    expect(saved).not.toHaveProperty("referrer");
 
     vi.mocked(eventsRepo.putEntry).mockClear();
     await ingestEvent(
@@ -230,6 +247,63 @@ describe("services/events: path y entry", () => {
       { type: "entry", visitorId: "v-1", path: "sin-barra" },
     );
     expect(eventsRepo.putEntry).not.toHaveBeenCalled();
+  });
+
+  it("entry con Origin ignora site del cuerpo y clasifica el referrer", async () => {
+    vi.mocked(eventsRepo.putEntry).mockResolvedValue();
+
+    await ingestEvent(
+      { publicKey: "pk_valid", origin: "https://miapp.com", userAgent: "UA" },
+      {
+        type: "entry",
+        visitorId: "v-1",
+        path: "/",
+        site: "otro-id",
+        referrer: "https://www.google.com/",
+      },
+    );
+
+    expect(eventsRepo.putEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteKey: "goal:g-1",
+        source: "google",
+        viaMessage: false,
+      }),
+    );
+  });
+
+  it("entry nativo usa site como objetivo app y rechaza site inválido", async () => {
+    vi.mocked(eventsRepo.putEntry).mockResolvedValue();
+
+    await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "entry", visitorId: "v-1", path: "/", site: "g-1" },
+    );
+    expect(eventsRepo.putEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteKey: "goal:g-1",
+        source: "direct",
+      }),
+    );
+
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", userAgent: "UA" },
+        { type: "entry", visitorId: "v-1", path: "/", site: "nope" },
+      ),
+    ).rejects.toBeInstanceOf(HttpError);
+
+    vi.mocked(eventsRepo.putEntry).mockClear();
+    await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "entry", visitorId: "v-1", path: "/" },
+    );
+    expect(eventsRepo.putEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteKey: "unknown",
+        source: "direct",
+      }),
+    );
   });
 
   it("entry respeta clave pública y Origin", async () => {

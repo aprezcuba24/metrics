@@ -1,6 +1,8 @@
 import { z } from "zod";
+import type { EntrySource } from "../lib/referrer.js";
 import type { GoalType } from "./goal.js";
 
+export type { EntrySource };
 export type LinkEventType = "click" | "preview";
 
 export interface LinkEvent {
@@ -45,6 +47,8 @@ export interface EntryEvent {
   visitorId: string;
   path: string;
   viaMessage: boolean;
+  siteKey: string;
+  source: EntrySource;
   ts: string;
   userAgent: string;
   country?: string;
@@ -86,6 +90,8 @@ export const ingestEventSchema = z
     visitorId: z.string().trim().min(1, "visitorId es requerido").max(128),
     path: z.string().trim().min(1).max(2048).optional(),
     viaMessage: z.boolean().optional(),
+    site: z.string().trim().min(1).max(64).optional(),
+    referrer: z.string().trim().max(2048).optional(),
     name: z.string().trim().min(1).max(100).optional(),
     value: z.number().finite().optional(),
     ts: z.string().datetime({ offset: true }).optional(),

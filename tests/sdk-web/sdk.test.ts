@@ -84,15 +84,17 @@ describe("sdk-web", () => {
       landingPath: "/producto?id=5",
     };
 
-    const api1 = createMetricsApi(cfg, {
+    const api1 =     createMetricsApi(cfg, {
       localStorage,
       sessionStorage,
       fetch: fetchMock,
+      referrer: "https://www.google.com/",
     });
     createMetricsApi(cfg, {
       localStorage,
       sessionStorage,
       fetch: fetchMock,
+      referrer: "https://www.google.com/",
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -101,7 +103,9 @@ describe("sdk-web", () => {
       type: "entry",
       path: "/producto?id=5",
       viaMessage: true,
+      referrer: "https://www.google.com/",
     });
+    expect(entryBody).not.toHaveProperty("site");
     const visitBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
     expect(visitBody).toMatchObject({
       type: "visit",
@@ -139,5 +143,26 @@ describe("sdk-web", () => {
       path: "/blog/receta",
       viaMessage: false,
     });
+    expect(body).not.toHaveProperty("referrer");
+  });
+
+  it("omite referrer vacío en el entry", () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    const cfg = {
+      publicKey: "pk_test",
+      apiUrl: "https://api.ejemplo.com",
+      mtCode: null,
+      landingPath: "/",
+    };
+
+    createMetricsApi(cfg, {
+      localStorage,
+      sessionStorage,
+      fetch: fetchMock,
+      referrer: "   ",
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).not.toHaveProperty("referrer");
   });
 });
