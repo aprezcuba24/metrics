@@ -209,13 +209,33 @@ describe("páginas de entrada", () => {
 describe("getPagesStats", () => {
   it("suma días, respeta el rango, ordena y limita a 50", async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({
+      siteKey: "unknown",
       path: `/p${i}`,
       entries: 1,
       viaMessage: 0,
+      google: 0,
+      ai: 0,
+      referral: 0,
     }));
     vi.mocked(statsRepo.queryPageDays).mockResolvedValue([
-      { path: "/top", entries: 3, viaMessage: 1 },
-      { path: "/top", entries: 4, viaMessage: 2 },
+      {
+        siteKey: "goal:g-1",
+        path: "/top",
+        entries: 3,
+        viaMessage: 1,
+        google: 0,
+        ai: 0,
+        referral: 0,
+      },
+      {
+        siteKey: "goal:g-1",
+        path: "/top",
+        entries: 4,
+        viaMessage: 2,
+        google: 0,
+        ai: 0,
+        referral: 0,
+      },
       ...many,
     ]);
 

@@ -106,8 +106,12 @@ export function pagesStatsPk(tenantId: string): string {
   return `${tenantPk(tenantId)}#PAGES`;
 }
 
-export function pageDaySk(day: string, path: string): string {
-  return `${STATS_PAGE_DAY_PREFIX}${day}#${path}`;
+export function pageDaySk(
+  day: string,
+  siteKey: string,
+  path: string,
+): string {
+  return `${STATS_PAGE_DAY_PREFIX}${day}#${siteKey}#${path}`;
 }
 
 export function statsDimSk(

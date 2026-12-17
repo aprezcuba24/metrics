@@ -16,14 +16,23 @@ import {
   statsTotalSk,
   visitorSk,
 } from "../lib/keys.js";
+import { UNKNOWN_SITE_KEY } from "../lib/site.js";
 import type {
   DimensionRecord,
   HourlyBucket,
   LinkTotalRecord,
   PageDayIncrement,
+  PageDaySource,
   StatsDimensionName,
   StatsIncrement,
 } from "../types/stats.js";
+
+const SOURCE_COUNTER: Partial<Record<PageDaySource, string>> = {
+  message: "viaMessage",
+  google: "google",
+  ai: "ai",
+  referral: "referral",
+};
 
 export type ApplyIncrementResult =
   | "applied"
@@ -358,6 +367,11 @@ export async function applyPageEntry(
   nowIso: string,
 ): Promise<ApplyPageEntryResult> {
   const tableName = getTableName();
+  const sourceAttr = SOURCE_COUNTER[inc.source];
+  const addExpr = sourceAttr
+    ? `ADD entries :one, ${sourceAttr} :one`
+    : "ADD entries :one";
+
   try {
     await docClient.send(
       new TransactWriteCommand({
@@ -377,20 +391,21 @@ export async function applyPageEntry(
               TableName: tableName,
               Key: {
                 PK: pagesStatsPk(inc.tenantId),
-                SK: pageDaySk(inc.day, inc.path),
+                SK: pageDaySk(inc.day, inc.siteKey, inc.path),
               },
               UpdateExpression:
                 "SET tenantId = if_not_exists(tenantId, :tenantId), " +
                 "#day = if_not_exists(#day, :day), " +
+                "siteKey = if_not_exists(siteKey, :siteKey), " +
                 "#path = if_not_exists(#path, :path) " +
-                "ADD entries :one, viaMessage :via",
+                addExpr,
               ExpressionAttributeNames: { "#day": "day", "#path": "path" },
               ExpressionAttributeValues: {
                 ":tenantId": inc.tenantId,
                 ":day": inc.day,
+                ":siteKey": inc.siteKey,
                 ":path": inc.path,
                 ":one": 1,
-                ":via": inc.viaMessage ? 1 : 0,
               },
             },
           },
@@ -410,9 +425,13 @@ export async function applyPageEntry(
 }
 
 export interface PageDayRecord {
+  siteKey: string;
   path: string;
   entries: number;
   viaMessage: number;
+  google: number;
+  ai: number;
+  referral: number;
 }
 
 export async function queryPageDays(
@@ -436,10 +455,18 @@ export async function queryPageDays(
       }),
     );
     for (const item of res.Items ?? []) {
+      const siteKey =
+        typeof item.siteKey === "string" && item.siteKey.length > 0
+          ? item.siteKey
+          : UNKNOWN_SITE_KEY;
       records.push({
+        siteKey,
         path: item.path as string,
         entries: toNumber(item.entries),
         viaMessage: toNumber(item.viaMessage),
+        google: toNumber(item.google),
+        ai: toNumber(item.ai),
+        referral: toNumber(item.referral),
       });
     }
     startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;

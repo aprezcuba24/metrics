@@ -1,14 +1,34 @@
 import { parseCountryHeader } from "../lib/country.js";
 import { eventExpiresAt } from "../lib/events.js";
+import { UNKNOWN_SITE_KEY } from "../lib/site.js";
 import { parseUserAgent } from "../lib/userAgent.js";
 import { applyPageEntry, applyStatsIncrement } from "../repositories/stats.js";
 import type {
   AggregatableEntry,
   AggregatableEvent,
   PageDayIncrement,
+  PageDaySource,
   StatsDimensions,
   StatsIncrement,
 } from "../types/stats.js";
+
+const PAGE_DAY_SOURCES = new Set<PageDaySource>([
+  "message",
+  "direct",
+  "google",
+  "ai",
+  "referral",
+]);
+
+function resolvePageDaySource(entry: AggregatableEntry): PageDaySource {
+  if (
+    typeof entry.source === "string" &&
+    PAGE_DAY_SOURCES.has(entry.source as PageDaySource)
+  ) {
+    return entry.source as PageDaySource;
+  }
+  return entry.viaMessage === true ? "message" : "direct";
+}
 
 function extractDimensions(event: AggregatableEvent): StatsDimensions {
   const { device, os } = parseUserAgent(event.userAgent);
@@ -108,8 +128,12 @@ export function buildPageDayIncrement(
     eventSk: entry.SK,
     tenantId: entry.tenantId,
     day: utcDay(entry.ts, now),
+    siteKey:
+      typeof entry.siteKey === "string" && entry.siteKey.length > 0
+        ? entry.siteKey
+        : UNKNOWN_SITE_KEY,
     path: entry.path,
-    viaMessage: entry.viaMessage === true,
+    source: resolvePageDaySource(entry),
   };
 }
 

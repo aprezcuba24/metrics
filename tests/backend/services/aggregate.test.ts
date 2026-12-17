@@ -221,18 +221,36 @@ describe("aggregateEntry", () => {
     mockApplyPageEntry.mockReset();
   });
 
-  it("construye el incremento diario en UTC con viaMessage", () => {
+  it("construye el incremento diario en UTC con siteKey y fuente", () => {
     expect(buildPageDayIncrement(entry)).toEqual({
       eventPk: entry.PK,
       eventSk: entry.SK,
       tenantId: "t1",
       day: "2026-12-09",
+      siteKey: "unknown",
       path: "/producto/arroz-1kg",
-      viaMessage: true,
+      source: "message",
     });
     expect(
-      buildPageDayIncrement({ ...entry, viaMessage: undefined }).viaMessage,
-    ).toBe(false);
+      buildPageDayIncrement({
+        ...entry,
+        viaMessage: undefined,
+        siteKey: "goal:g-1",
+        source: "google",
+      }),
+    ).toEqual({
+      eventPk: entry.PK,
+      eventSk: entry.SK,
+      tenantId: "t1",
+      day: "2026-12-09",
+      siteKey: "goal:g-1",
+      path: "/producto/arroz-1kg",
+      source: "google",
+    });
+    expect(
+      buildPageDayIncrement({ ...entry, viaMessage: undefined, source: undefined })
+        .source,
+    ).toBe("direct");
   });
 
   it("aplica la entrada y omite si ya estaba agregada (idempotente)", async () => {

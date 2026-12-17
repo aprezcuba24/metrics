@@ -138,13 +138,21 @@ export const pagesQuerySchema = z.object({
     .default(30),
 });
 
+export type PageDaySource =
+  | "message"
+  | "direct"
+  | "google"
+  | "ai"
+  | "referral";
+
 export interface PageDayIncrement {
   eventPk: string;
   eventSk: string;
   tenantId: string;
   day: string;
+  siteKey: string;
   path: string;
-  viaMessage: boolean;
+  source: PageDaySource;
 }
 
 export interface KpiSummary extends CounterTotals {
