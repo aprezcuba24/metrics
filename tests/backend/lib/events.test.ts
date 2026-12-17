@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_LANDING_PATH_LENGTH,
   normalizeLandingPath,
+  splitLandingPath,
 } from "../../../backend/src/lib/events.js";
 
 describe("normalizeLandingPath", () => {
@@ -22,5 +23,28 @@ describe("normalizeLandingPath", () => {
   it("trunca rutas largas", () => {
     const result = normalizeLandingPath(`/${"a".repeat(500)}`);
     expect(result).toHaveLength(MAX_LANDING_PATH_LENGTH);
+  });
+});
+
+describe("splitLandingPath", () => {
+  it("separa pathname y parámetros decodificados en orden", () => {
+    expect(splitLandingPath("/producto?id=5&color=rojo")).toEqual({
+      pathname: "/producto",
+      params: [
+        { key: "id", value: "5" },
+        { key: "color", value: "rojo" },
+      ],
+    });
+    expect(splitLandingPath("/buscar?q=caf%C3%A9")).toEqual({
+      pathname: "/buscar",
+      params: [{ key: "q", value: "café" }],
+    });
+  });
+
+  it("sin query deja params vacíos", () => {
+    expect(splitLandingPath("/blog/receta")).toEqual({
+      pathname: "/blog/receta",
+      params: [],
+    });
   });
 });

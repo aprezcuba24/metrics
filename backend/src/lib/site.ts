@@ -39,6 +39,32 @@ export function siteOriginFromKey(
 }
 
 /**
+ * Nombre visible del sitio al leer stats. Usa los objetivos actuales.
+ */
+export function siteDisplayName(
+  siteKey: string,
+  appGoals: Pick<Goal, "id" | "name">[],
+): string {
+  if (siteKey === UNKNOWN_SITE_KEY) {
+    return "Sin sitio";
+  }
+  if (siteKey.startsWith("goal:")) {
+    const id = siteKey.slice("goal:".length);
+    const goal = appGoals.find((g) => g.id === id);
+    return goal?.name ?? "Sitio eliminado";
+  }
+  if (siteKey.startsWith("origin:")) {
+    const origin = siteKey.slice("origin:".length);
+    try {
+      return new URL(origin).host || origin;
+    } catch {
+      return origin;
+    }
+  }
+  return siteKey;
+}
+
+/**
  * Resuelve el siteKey de un entry.
  * Con Origin de petición se ignora `bodySite`.
  * Sin Origin, `bodySite` debe ser el id de un objetivo app del tenant.

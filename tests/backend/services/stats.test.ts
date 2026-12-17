@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import * as goalsRepo from "../../../backend/src/repositories/goals.js";
 import * as statsRepo from "../../../backend/src/repositories/stats.js";
 import type { Channel } from "../../../backend/src/types/channel.js";
 import type { Link } from "../../../backend/src/types/link.js";
@@ -17,6 +18,7 @@ import {
 import type { MessageOverviewRow } from "../../../backend/src/types/stats.js";
 
 vi.mock("../../../backend/src/repositories/stats.js");
+vi.mock("../../../backend/src/repositories/goals.js");
 
 describe("stats service pure calculations", () => {
   it("calcula CTR y tasa de conversión con protección frente a cero", () => {
@@ -207,7 +209,7 @@ describe("páginas de entrada", () => {
 });
 
 describe("getPagesStats", () => {
-  it("suma días, respeta el rango, ordena y limita a 50", async () => {
+  it("agrupa por sitio, parte la ruta, deriva fuentes y limita a 50 por sitio", async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({
       siteKey: "unknown",
       path: `/p${i}`,
@@ -220,23 +222,52 @@ describe("getPagesStats", () => {
     vi.mocked(statsRepo.queryPageDays).mockResolvedValue([
       {
         siteKey: "goal:g-1",
-        path: "/top",
+        path: "/producto?id=5&color=rojo",
         entries: 3,
         viaMessage: 1,
-        google: 0,
+        google: 1,
         ai: 0,
         referral: 0,
       },
       {
         siteKey: "goal:g-1",
-        path: "/top",
+        path: "/producto?id=5&color=rojo",
         entries: 4,
+        viaMessage: 2,
+        google: 0,
+        ai: 1,
+        referral: 0,
+      },
+      {
+        siteKey: "goal:g-2",
+        path: "/mismo",
+        entries: 2,
+        viaMessage: 0,
+        google: 0,
+        ai: 0,
+        referral: 1,
+      },
+      {
+        siteKey: "unknown",
+        path: "/legacy",
+        entries: 5,
         viaMessage: 2,
         google: 0,
         ai: 0,
         referral: 0,
       },
       ...many,
+    ]);
+    vi.mocked(goalsRepo.listGoals).mockResolvedValue([
+      {
+        id: "g-1",
+        tenantId: "t1",
+        name: "Web Principal",
+        type: "app",
+        url: "https://web.example",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
     ]);
 
     const res = await getPagesStats(
@@ -250,9 +281,62 @@ describe("getPagesStats", () => {
       "2026-12-09",
       "2026-12-15",
     );
+    expect(goalsRepo.listGoals).toHaveBeenCalledWith("t1");
     expect(res.days).toBe(7);
-    expect(res.totalEntries).toBe(67);
-    expect(res.pages).toHaveLength(50);
-    expect(res.pages[0]).toEqual({ path: "/top", entries: 7, viaMessage: 3 });
+    expect(res.totalEntries).toBe(74);
+    expect(res.sites).toHaveLength(3);
+    expect(res.sites[0]).toMatchObject({
+      siteKey: "unknown",
+      name: "Sin sitio",
+      entries: 65,
+    });
+    expect(res.sites[0]!.pages).toHaveLength(50);
+    expect(res.sites[1]).toMatchObject({
+      siteKey: "goal:g-1",
+      name: "Web Principal",
+      entries: 7,
+    });
+    expect(res.sites[1]!.pages[0]).toEqual({
+      path: "/producto?id=5&color=rojo",
+      pathname: "/producto",
+      params: [
+        { key: "id", value: "5" },
+        { key: "color", value: "rojo" },
+      ],
+      entries: 7,
+      viaMessage: 3,
+      direct: 2,
+      google: 1,
+      ai: 1,
+      referral: 0,
+    });
+    expect(res.sites[2]).toMatchObject({
+      siteKey: "goal:g-2",
+      name: "Sitio eliminado",
+      entries: 2,
+    });
+    expect(res.sites[2]!.pages[0]).toEqual({
+      path: "/mismo",
+      pathname: "/mismo",
+      params: [],
+      entries: 2,
+      viaMessage: 0,
+      direct: 1,
+      google: 0,
+      ai: 0,
+      referral: 1,
+    });
+    const legacy = res.sites[0]!.pages.find((p) => p.path === "/legacy");
+    expect(legacy).toEqual({
+      path: "/legacy",
+      pathname: "/legacy",
+      params: [],
+      entries: 5,
+      viaMessage: 2,
+      direct: 3,
+      google: 0,
+      ai: 0,
+      referral: 0,
+    });
   });
 });

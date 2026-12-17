@@ -1,4 +1,6 @@
+import { splitLandingPath } from "../lib/events.js";
 import { notFound } from "../lib/http.js";
+import { siteDisplayName } from "../lib/site.js";
 import { listChannels } from "../repositories/channels.js";
 import { listGoals } from "../repositories/goals.js";
 import { listLinksByMessage, listTenantLinks } from "../repositories/links.js";
@@ -28,6 +30,7 @@ import type {
   MessageStatsResponse,
   OverviewStatsResponse,
   PageEntryRow,
+  PagesSiteRow,
   PagesStatsResponse,
   StatsBreakdown,
   TimeComparisonRow,
@@ -216,35 +219,104 @@ function dayStringsBack(days: number, now: Date): { from: string; to: string } {
   return { from: start.toISOString().slice(0, 10), to };
 }
 
+function pageSourceCounts(input: {
+  entries: number;
+  viaMessage: number;
+  google: number;
+  ai: number;
+  referral: number;
+}): Pick<PageEntryRow, "viaMessage" | "direct" | "google" | "ai" | "referral"> {
+  const viaMessage = input.viaMessage;
+  const google = input.google;
+  const ai = input.ai;
+  const referral = input.referral;
+  return {
+    viaMessage,
+    google,
+    ai,
+    referral,
+    direct: Math.max(0, input.entries - viaMessage - google - ai - referral),
+  };
+}
+
+function toPageEntryRow(input: {
+  path: string;
+  entries: number;
+  viaMessage: number;
+  google: number;
+  ai: number;
+  referral: number;
+}): PageEntryRow {
+  const { pathname, params } = splitLandingPath(input.path);
+  return {
+    path: input.path,
+    pathname,
+    params,
+    entries: input.entries,
+    ...pageSourceCounts(input),
+  };
+}
+
 export async function getPagesStats(
   tenantId: string,
   days: number,
   now = new Date(),
 ): Promise<PagesStatsResponse> {
   const { from, to } = dayStringsBack(days, now);
-  const records = await queryPageDays(tenantId, from, to);
+  const [records, goals] = await Promise.all([
+    queryPageDays(tenantId, from, to),
+    listGoals(tenantId),
+  ]);
 
-  const byPath = new Map<string, PageEntryRow>();
+  type Acc = {
+    entries: number;
+    viaMessage: number;
+    google: number;
+    ai: number;
+    referral: number;
+  };
+  const bySite = new Map<string, Map<string, Acc>>();
+
   for (const rec of records) {
-    const row = byPath.get(rec.path) ?? {
-      path: rec.path,
+    const paths = bySite.get(rec.siteKey) ?? new Map<string, Acc>();
+    const row = paths.get(rec.path) ?? {
       entries: 0,
       viaMessage: 0,
+      google: 0,
+      ai: 0,
+      referral: 0,
     };
     row.entries += rec.entries;
     row.viaMessage += rec.viaMessage;
-    byPath.set(rec.path, row);
+    row.google += rec.google;
+    row.ai += rec.ai;
+    row.referral += rec.referral;
+    paths.set(rec.path, row);
+    bySite.set(rec.siteKey, paths);
   }
 
-  const all = Array.from(byPath.values()).sort(
-    (a, b) => b.entries - a.entries || a.path.localeCompare(b.path),
+  const sites: PagesSiteRow[] = [];
+  let totalEntries = 0;
+
+  for (const [siteKey, paths] of bySite) {
+    const pages = Array.from(paths.entries())
+      .map(([path, counts]) => toPageEntryRow({ path, ...counts }))
+      .sort((a, b) => b.entries - a.entries || a.path.localeCompare(b.path));
+    const entries = pages.reduce((sum, row) => sum + row.entries, 0);
+    totalEntries += entries;
+    sites.push({
+      siteKey,
+      name: siteDisplayName(siteKey, goals),
+      entries,
+      pages: pages.slice(0, PAGES_STATS_LIMIT),
+    });
+  }
+
+  sites.sort(
+    (a, b) => b.entries - a.entries || a.name.localeCompare(b.name),
   );
 
-  return {
-    days,
-    totalEntries: all.reduce((sum, row) => sum + row.entries, 0),
-    pages: all.slice(0, PAGES_STATS_LIMIT),
-  };
+  return { days, totalEntries, sites };
 }
 
 function buildKpis(

@@ -49,7 +49,7 @@ describe("routes/stats", () => {
     vi.mocked(statsService.getPagesStats).mockResolvedValue({
       days: 30,
       totalEntries: 0,
-      pages: [],
+      sites: [],
     });
 
     const res = await app.request("/v1/stats/pages");

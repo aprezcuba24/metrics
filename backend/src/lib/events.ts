@@ -32,3 +32,30 @@ export function normalizeLandingPath(
 export function truncateUserAgent(userAgent: string): string {
   return userAgent.slice(0, MAX_USER_AGENT_LENGTH);
 }
+
+export interface LandingPathParam {
+  key: string;
+  value: string;
+}
+
+export interface SplitLandingPath {
+  pathname: string;
+  params: LandingPathParam[];
+}
+
+/**
+ * Parte una ruta de entrada ya normalizada en pathname y parámetros GET
+ * decodificados, en el orden de la query.
+ */
+export function splitLandingPath(path: string): SplitLandingPath {
+  try {
+    const url = new URL(path, "http://x");
+    const params: LandingPathParam[] = [];
+    url.searchParams.forEach((value, key) => {
+      params.push({ key, value });
+    });
+    return { pathname: url.pathname, params };
+  } catch {
+    return { pathname: path, params: [] };
+  }
+}

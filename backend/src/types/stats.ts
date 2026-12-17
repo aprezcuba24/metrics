@@ -112,16 +112,34 @@ export interface ChannelPagesBreakdown {
   items: BreakdownItem[];
 }
 
+export interface PageParam {
+  key: string;
+  value: string;
+}
+
 export interface PageEntryRow {
   path: string;
+  pathname: string;
+  params: PageParam[];
   entries: number;
   viaMessage: number;
+  direct: number;
+  google: number;
+  ai: number;
+  referral: number;
+}
+
+export interface PagesSiteRow {
+  siteKey: string;
+  name: string;
+  entries: number;
+  pages: PageEntryRow[];
 }
 
 export interface PagesStatsResponse {
   days: number;
   totalEntries: number;
-  pages: PageEntryRow[];
+  sites: PagesSiteRow[];
 }
 
 export const PAGES_STATS_DAYS = [7, 30, 90] as const;

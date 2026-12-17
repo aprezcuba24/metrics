@@ -5,6 +5,7 @@ import {
   goalSiteKey,
   originSiteKey,
   resolveSiteKey,
+  siteDisplayName,
   siteOriginFromKey,
 } from "../../../backend/src/lib/site.js";
 
@@ -96,5 +97,19 @@ describe("lib/site", () => {
       siteOriginFromKey(originSiteKey("https://miapp.com"), goals),
     ).toBe("https://miapp.com");
     expect(siteOriginFromKey(UNKNOWN_SITE_KEY, goals)).toBeUndefined();
+  });
+
+  it("siteDisplayName resuelve etiqueta visible", () => {
+    const named = [
+      { id: "g-web", name: "Mi App" },
+      { id: "g-web-2", name: "Otra" },
+    ];
+    expect(siteDisplayName(UNKNOWN_SITE_KEY, named)).toBe("Sin sitio");
+    expect(siteDisplayName(goalSiteKey("g-web"), named)).toBe("Mi App");
+    expect(siteDisplayName(goalSiteKey("gone"), named)).toBe("Sitio eliminado");
+    expect(siteDisplayName(originSiteKey("https://miapp.com"), named)).toBe(
+      "miapp.com",
+    );
+    expect(siteDisplayName(originSiteKey("not-a-url"), named)).toBe("not-a-url");
   });
 });
