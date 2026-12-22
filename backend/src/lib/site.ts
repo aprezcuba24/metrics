@@ -23,6 +23,19 @@ export function originSiteKey(origin: string): string {
   return `origin:${origin}`;
 }
 
+/**
+ * Claves de sitio de un objetivo: `goal:{id}` y, si la URL tiene origen,
+ * `origin:{origen}`. Dos objetivos con el mismo origen comparten esa clave.
+ */
+export function goalSiteKeys(goal: Pick<Goal, "id" | "url">): string[] {
+  const keys = [goalSiteKey(goal.id)];
+  const origin = originOfUrl(goal.url);
+  if (origin) {
+    keys.push(originSiteKey(origin));
+  }
+  return keys;
+}
+
 export function siteOriginFromKey(
   siteKey: string,
   appGoals: Pick<Goal, "id" | "url">[],

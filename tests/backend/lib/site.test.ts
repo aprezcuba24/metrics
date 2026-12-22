@@ -3,6 +3,7 @@ import { HttpError } from "../../../backend/src/lib/http.js";
 import {
   UNKNOWN_SITE_KEY,
   goalSiteKey,
+  goalSiteKeys,
   originSiteKey,
   resolveSiteKey,
   siteDisplayName,
@@ -143,6 +144,15 @@ describe("lib/site", () => {
       siteOriginFromKey(originSiteKey("https://miapp.com"), goals),
     ).toBe("https://miapp.com");
     expect(siteOriginFromKey(UNKNOWN_SITE_KEY, goals)).toBeUndefined();
+  });
+
+  it("goalSiteKeys incluye goal:{id} y origin:{origen}", () => {
+    expect(
+      goalSiteKeys({ id: "g-web", url: "https://miapp.com/landing" }),
+    ).toEqual([goalSiteKey("g-web"), originSiteKey("https://miapp.com")]);
+    expect(goalSiteKeys({ id: "g-apk", url: "miapp://open" })).toEqual([
+      goalSiteKey("g-apk"),
+    ]);
   });
 
   it("siteDisplayName resuelve etiqueta visible", () => {

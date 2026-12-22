@@ -28,7 +28,7 @@ No se implementa todo junto. Los planes individuales se crean al abrir cada punt
 
 ## Lo que ya existe
 
-- `backend/src/services/stats.ts`: `byGoal` suma los `STATS#TOTAL` de los enlaces de mensajes. No hay vista propia del objetivo. Se reutiliza ese agregado para clics, visitas y conversiones atribuidas. No se reescribe el overview por mensaje.
+- `backend/src/services/stats.ts`: `byGoal` suma los `STATS#TOTAL` de los enlaces de mensajes. No hay vista propia del objetivo. El reporte del objetivo suma `STATS#H#` de cada enlace dentro del periodo. `STATS#TOTAL` sigue siendo la fuente del overview por mensaje, que no se toca.
 - `frontend/src/components/metrics/ComparisonsGrid.tsx`: la gráfica «Por objetivo» solo pinta visitantes únicos de mensajes. El dashboard sigue igual salvo el acceso al reporte nuevo.
 - `backend/src/types/goal.ts`: un objetivo tiene nombre, tipo (`whatsapp_group | telegram | app`) y URL. CRUD en `backend/src/routes/goals.ts` y pantalla en `frontend/src/pages/GoalsPage.tsx`. Se extiende la lectura; el alta y el borrado no cambian de reglas.
 - `backend/src/services/events.ts`: `POST /v1/events` acepta `visit`, `conversion` y `entry`. Una conversión sin `ATTR#visitorId` se descarta y responde 202. Se extiende la ingesta; ese descarte para el mensaje se mantiene.
@@ -143,7 +143,7 @@ flowchart LR
 - [x] **1. Captura.** El evento genérico, las conversiones sin mensaje y las compras sin duplicar quedan guardados. [`01-captura.md`](01-captura.md).
 - [x] **2. Integración.** `mt.event`, ejemplos de Kotlin y Swift, e instrucciones de `configure_site`. [`02-integracion.md`](02-integracion.md).
 - [x] **3. Agregación.** Contadores diarios por objetivo, evento y elemento. [`03-agregacion.md`](03-agregacion.md).
-- [ ] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días.
+- [x] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días. [`04-lectura.md`](04-lectura.md).
 - [ ] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard.
 - [ ] **6. Definir embudos.** Plantilla de venta como ejemplo, API y varios embudos editables por objetivo.
 - [ ] **7. Calcular embudos.** Avance por visitante, pasos y elemento de origen. Los eventos fuera de un embudo siguen contando.
@@ -151,4 +151,4 @@ flowchart LR
 
 ## Siguiente paso
 
-Abrir el **punto 4** con un plan corto en `docs/objetivos/04-lectura.md`.
+Abrir el **punto 5** con un plan corto en `docs/objetivos/05-reporte.md`.

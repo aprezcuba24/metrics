@@ -1,6 +1,18 @@
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyGoalEvent } from "../../../backend/src/repositories/stats.js";
+import {
+  goalEventDaySk,
+  goalItemDaySk,
+  itemHash,
+  siteStatsPk,
+  statsHourSk,
+} from "../../../backend/src/lib/keys.js";
+import {
+  applyGoalEvent,
+  queryGoalEventDays,
+  queryGoalItemDays,
+  queryHourly,
+} from "../../../backend/src/repositories/stats.js";
 import type { GoalDayIncrement } from "../../../backend/src/types/stats.js";
 
 const mockSend = vi.fn();
@@ -60,5 +72,163 @@ describe("applyGoalEvent", () => {
       await applyGoalEvent(increment, "2026-12-09T15:00:00.000Z"),
     ).toBe("already_aggregated");
     expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+function commandInput(call: unknown): Record<string, unknown> {
+  return (call as { input: Record<string, unknown> }).input;
+}
+
+describe("consultas del reporte por objetivo", () => {
+  beforeEach(() => {
+    mockSend.mockReset();
+  });
+
+  it("queryHourly pagina hasta agotar LastEvaluatedKey", async () => {
+    mockSend
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            hour: "2026-12-09T10",
+            clicks: 1,
+            previews: 0,
+            visits: 0,
+            uniqueVisitors: 1,
+            conversions: 0,
+            conversionValue: 0,
+          },
+        ],
+        LastEvaluatedKey: { PK: "p", SK: statsHourSk("2026-12-09T10") },
+      })
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            hour: "2026-12-09T11",
+            clicks: 2,
+            previews: 0,
+            visits: 0,
+            uniqueVisitors: 1,
+            conversions: 0,
+            conversionValue: 0,
+          },
+        ],
+      });
+
+    const buckets = await queryHourly(
+      "t1",
+      "code-1",
+      "2026-12-09T00",
+      "2026-12-15T23",
+    );
+
+    expect(buckets.map((b) => b.clicks)).toEqual([1, 2]);
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(commandInput(mockSend.mock.calls[1]![0]).ExclusiveStartKey).toEqual({
+      PK: "p",
+      SK: statsHourSk("2026-12-09T10"),
+    });
+  });
+
+  it("queryGoalEventDays y queryGoalItemDays paginan y toman el hash del final de la SK", async () => {
+    const hash = itemHash("product", "sku-1");
+    mockSend
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: goalEventDaySk("2026-12-09", "event", "share"),
+            day: "2026-12-09",
+            type: "event",
+            name: "share",
+            count: 2,
+            value: 0,
+          },
+        ],
+        LastEvaluatedKey: { PK: "p", SK: "s" },
+      })
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: goalEventDaySk("2026-12-10", "conversion", "purchase"),
+            day: "2026-12-10",
+            type: "conversion",
+            name: "purchase",
+            count: 1,
+            value: 20,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: goalItemDaySk("2026-12-09", "event", "share", hash),
+            day: "2026-12-09",
+            type: "event",
+            name: "share",
+            count: 2,
+            value: 0,
+            itemId: "sku-1",
+            itemType: "product",
+            itemName: "Camiseta",
+          },
+        ],
+      });
+
+    const events = await queryGoalEventDays(
+      "t1",
+      "goal:g-1",
+      "2026-12-09",
+      "2026-12-15",
+    );
+    const items = await queryGoalItemDays(
+      "t1",
+      "goal:g-1",
+      "2026-12-09",
+      "2026-12-15",
+    );
+
+    expect(events).toEqual([
+      {
+        day: "2026-12-09",
+        type: "event",
+        name: "share",
+        count: 2,
+        value: 0,
+      },
+      {
+        day: "2026-12-10",
+        type: "conversion",
+        name: "purchase",
+        count: 1,
+        value: 20,
+      },
+    ]);
+    expect(items).toEqual([
+      {
+        day: "2026-12-09",
+        type: "event",
+        name: "share",
+        count: 2,
+        value: 0,
+        hash,
+        itemId: "sku-1",
+        itemType: "product",
+        itemName: "Camiseta",
+      },
+    ]);
+    expect(commandInput(mockSend.mock.calls[0]![0])).toMatchObject({
+      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+      ExpressionAttributeValues: {
+        ":pk": siteStatsPk("t1", "goal:g-1"),
+        ":from": "STATS#ED#2026-12-09#",
+        ":to": "STATS#ED#2026-12-15#\uffff",
+      },
+    });
+    expect(commandInput(mockSend.mock.calls[2]![0])).toMatchObject({
+      ExpressionAttributeValues: {
+        ":pk": siteStatsPk("t1", "goal:g-1"),
+        ":from": "STATS#ID#2026-12-09#",
+        ":to": "STATS#ID#2026-12-15#\uffff",
+      },
+    });
   });
 });

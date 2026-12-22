@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HttpError } from "../lib/http.js";
 import {
+  getGoalStats,
   getMessageStats,
   getOverviewStats,
   getPagesStats,
@@ -24,6 +25,22 @@ statsRoutes.get("/overview", async (c) => {
   const tenantId = c.get("tenantId");
   const tz = parseTz(c.req.query("tz"));
   return c.json(await getOverviewStats(tenantId, tz));
+});
+
+statsRoutes.get("/goals/:id", async (c) => {
+  const tenantId = c.get("tenantId");
+  const parsed = pagesQuerySchema.safeParse({
+    days: c.req.query("days") || undefined,
+  });
+  if (!parsed.success) {
+    throw new HttpError(
+      400,
+      parsed.error.issues[0]?.message ?? "Periodo inválido",
+    );
+  }
+  return c.json(
+    await getGoalStats(tenantId, c.req.param("id"), parsed.data.days),
+  );
 });
 
 statsRoutes.get("/pages", async (c) => {

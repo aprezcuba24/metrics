@@ -7,6 +7,8 @@ import {
 import { docClient, getTableName } from "../lib/dynamo.js";
 import {
   STATS_DIM_PREFIX,
+  STATS_EVENT_DAY_PREFIX,
+  STATS_ITEM_DAY_PREFIX,
   STATS_PAGE_DAY_PREFIX,
   goalEventDaySk,
   goalItemDaySk,
@@ -324,20 +326,25 @@ export async function queryHourly(
   fromHour: string,
   toHour: string,
 ): Promise<HourlyBucket[]> {
-  const res = await docClient.send(
-    new QueryCommand({
-      TableName: getTableName(),
-      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
-      ExpressionAttributeValues: {
-        ":pk": linkEventsPk(tenantId, code),
-        ":from": statsHourSk(fromHour),
-        ":to": statsHourSk(toHour),
-      },
-    }),
-  );
-  return (res.Items ?? []).map((item) =>
-    toHourlyBucket(item as Record<string, unknown>),
-  );
+  const items: Record<string, unknown>[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: getTableName(),
+        KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+        ExpressionAttributeValues: {
+          ":pk": linkEventsPk(tenantId, code),
+          ":from": statsHourSk(fromHour),
+          ":to": statsHourSk(toHour),
+        },
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+      }),
+    );
+    items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+    startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return items.map(toHourlyBucket);
 }
 
 export async function queryDimensions(
@@ -623,5 +630,129 @@ export async function queryPageDays(
     }
     startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
   } while (startKey);
+  return records;
+}
+
+export interface GoalEventDayRecord {
+  day: string;
+  type: "event" | "conversion";
+  name: string;
+  count: number;
+  value: number;
+}
+
+export interface GoalItemDayRecord extends GoalEventDayRecord {
+  hash: string;
+  itemId?: string;
+  itemType?: string;
+  itemName?: string;
+}
+
+function goalEventType(value: unknown): "event" | "conversion" | null {
+  return value === "event" || value === "conversion" ? value : null;
+}
+
+function itemHashFromSk(sk: string): string {
+  const hash = sk.slice(sk.lastIndexOf("#") + 1);
+  return hash;
+}
+
+async function querySiteDayItems(
+  tenantId: string,
+  siteKey: string,
+  prefix: string,
+  fromDay: string,
+  toDay: string,
+): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: getTableName(),
+        KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+        ExpressionAttributeValues: {
+          ":pk": siteStatsPk(tenantId, siteKey),
+          ":from": `${prefix}${fromDay}#`,
+          ":to": `${prefix}${toDay}#\uffff`,
+        },
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+      }),
+    );
+    items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+    startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return items;
+}
+
+export async function queryGoalEventDays(
+  tenantId: string,
+  siteKey: string,
+  fromDay: string,
+  toDay: string,
+): Promise<GoalEventDayRecord[]> {
+  const items = await querySiteDayItems(
+    tenantId,
+    siteKey,
+    STATS_EVENT_DAY_PREFIX,
+    fromDay,
+    toDay,
+  );
+  const records: GoalEventDayRecord[] = [];
+  for (const item of items) {
+    const type = goalEventType(item.type);
+    if (!type || typeof item.day !== "string") {
+      continue;
+    }
+    records.push({
+      day: item.day,
+      type,
+      name: typeof item.name === "string" ? item.name : "",
+      count: toNumber(item.count),
+      value: toNumber(item.value),
+    });
+  }
+  return records;
+}
+
+export async function queryGoalItemDays(
+  tenantId: string,
+  siteKey: string,
+  fromDay: string,
+  toDay: string,
+): Promise<GoalItemDayRecord[]> {
+  const items = await querySiteDayItems(
+    tenantId,
+    siteKey,
+    STATS_ITEM_DAY_PREFIX,
+    fromDay,
+    toDay,
+  );
+  const records: GoalItemDayRecord[] = [];
+  for (const item of items) {
+    const type = goalEventType(item.type);
+    if (
+      !type ||
+      typeof item.day !== "string" ||
+      typeof item.SK !== "string"
+    ) {
+      continue;
+    }
+    const hash = itemHashFromSk(item.SK);
+    if (!hash) {
+      continue;
+    }
+    records.push({
+      day: item.day,
+      type,
+      name: typeof item.name === "string" ? item.name : "",
+      count: toNumber(item.count),
+      value: toNumber(item.value),
+      hash,
+      ...(typeof item.itemId === "string" ? { itemId: item.itemId } : {}),
+      ...(typeof item.itemType === "string" ? { itemType: item.itemType } : {}),
+      ...(typeof item.itemName === "string" ? { itemName: item.itemName } : {}),
+    });
+  }
   return records;
 }
