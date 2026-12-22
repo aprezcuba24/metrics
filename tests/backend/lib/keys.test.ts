@@ -3,10 +3,16 @@ import {
   GOAL_EVENT_PREFIX,
   META_SK,
   ORDER_PREFIX,
+  STATS_EVENT_DAY_PREFIX,
+  STATS_ITEM_DAY_PREFIX,
   VISITOR_PREFIX,
+  goalEventDaySk,
   goalEventSk,
+  goalItemDaySk,
+  itemHash,
   orderPk,
   pageDaySk,
+  siteStatsPk,
   STATS_PAGE_DAY_PREFIX,
   visitorEventsPk,
 } from "../../../backend/src/lib/keys.js";
@@ -40,6 +46,29 @@ describe("claves de evento de objetivo", () => {
       `TENANT#t-1#${ORDER_PREFIX}goal:g-1#conversion#purchase#ord-9`,
     );
     expect(META_SK).toBe("META");
+  });
+});
+
+describe("claves de contadores de objetivo", () => {
+  it("particiona por sitio y separa evento y elemento", () => {
+    expect(siteStatsPk("t-1", "goal:g-1")).toBe("TENANT#t-1#SITE#goal:g-1");
+    expect(goalEventDaySk("2026-12-09", "event", "share")).toBe(
+      `${STATS_EVENT_DAY_PREFIX}2026-12-09#event#share`,
+    );
+    expect(goalEventDaySk("2026-12-09", "conversion", "")).toBe(
+      `${STATS_EVENT_DAY_PREFIX}2026-12-09#conversion#`,
+    );
+    expect(
+      goalItemDaySk("2026-12-09", "event", "share", "abc"),
+    ).toBe(`${STATS_ITEM_DAY_PREFIX}2026-12-09#event#share#abc`);
+  });
+
+  it("hashea tipo e id de forma estable y sin ambigüedad", () => {
+    const a = itemHash("product", "arroz-1kg");
+    expect(a).toBe(itemHash("product", "arroz-1kg"));
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(itemHash("product", "a#b")).not.toBe(itemHash("product#a", "b"));
+    expect(itemHash("", "Arroz 1 kg")).not.toBe(itemHash("product", "Arroz 1 kg"));
   });
 });
 

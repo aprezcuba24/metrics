@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export const META_SK = "META";
 export const CHANNEL_PREFIX = "CHANNEL#";
 export const GOAL_PREFIX = "GOAL#";
@@ -19,6 +21,8 @@ export const ENTRY_PREFIX = "ENTRY#";
 export const GOAL_EVENT_PREFIX = "EVENT#";
 export const ORDER_PREFIX = "ORDER#";
 export const STATS_PAGE_DAY_PREFIX = "STATS#PD#";
+export const STATS_EVENT_DAY_PREFIX = "STATS#ED#";
+export const STATS_ITEM_DAY_PREFIX = "STATS#ID#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -124,6 +128,34 @@ export function entrySk(ts: string, id: string): string {
 
 export function pagesStatsPk(tenantId: string): string {
   return `${tenantPk(tenantId)}#PAGES`;
+}
+
+export function siteStatsPk(tenantId: string, siteKey: string): string {
+  return `${tenantPk(tenantId)}#SITE#${siteKey}`;
+}
+
+export function goalEventDaySk(
+  day: string,
+  type: string,
+  name: string,
+): string {
+  return `${STATS_EVENT_DAY_PREFIX}${day}#${type}#${name}`;
+}
+
+export function goalItemDaySk(
+  day: string,
+  type: string,
+  name: string,
+  itemHash: string,
+): string {
+  return `${STATS_ITEM_DAY_PREFIX}${day}#${type}#${name}#${itemHash}`;
+}
+
+/** Hash estable del tipo y el identificador del elemento, apto para la clave. */
+export function itemHash(itemType: string, itemId: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify([itemType, itemId]))
+    .digest("hex");
 }
 
 export function pageDaySk(

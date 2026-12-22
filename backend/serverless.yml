@@ -154,6 +154,7 @@ functions:
                       - prefix: VISIT#
                       - prefix: CONV#
                       - prefix: ENTRY#
+                      - prefix: EVENT#
 
 resources:
   - Conditions:

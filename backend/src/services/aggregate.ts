@@ -1,11 +1,20 @@
 import { parseCountryHeader } from "../lib/country.js";
 import { eventExpiresAt } from "../lib/events.js";
+import { itemHash } from "../lib/keys.js";
 import { UNKNOWN_SITE_KEY } from "../lib/site.js";
 import { parseUserAgent } from "../lib/userAgent.js";
-import { applyPageEntry, applyStatsIncrement } from "../repositories/stats.js";
+import {
+  applyGoalEvent,
+  applyPageEntry,
+  applyStatsIncrement,
+} from "../repositories/stats.js";
+import type { GoalItem } from "../types/event.js";
 import type {
   AggregatableEntry,
   AggregatableEvent,
+  AggregatableGoalEvent,
+  GoalDayIncrement,
+  GoalDayItem,
   PageDayIncrement,
   PageDaySource,
   StatsDimensions,
@@ -137,6 +146,43 @@ export function buildPageDayIncrement(
   };
 }
 
+function resolveGoalItem(item: GoalItem | undefined): GoalDayItem | undefined {
+  if (!item) return undefined;
+  const identity = item.id || item.name;
+  if (!identity) return undefined;
+  return {
+    hash: itemHash(item.type ?? "", identity),
+    ...(item.id ? { id: item.id } : {}),
+    ...(item.type ? { type: item.type } : {}),
+    ...(item.name ? { name: item.name } : {}),
+  };
+}
+
+export function buildGoalDayIncrement(
+  event: AggregatableGoalEvent,
+  now = new Date(),
+): GoalDayIncrement {
+  const item = resolveGoalItem(event.item);
+  return {
+    eventPk: event.PK,
+    eventSk: event.SK,
+    tenantId: event.tenantId,
+    day: utcDay(event.ts, now),
+    siteKey:
+      typeof event.siteKey === "string" && event.siteKey.length > 0
+        ? event.siteKey
+        : UNKNOWN_SITE_KEY,
+    type: event.type,
+    name: typeof event.name === "string" ? event.name : "",
+    count: 1,
+    value:
+      typeof event.value === "number" && Number.isFinite(event.value)
+        ? event.value
+        : 0,
+    ...(item ? { item } : {}),
+  };
+}
+
 export async function aggregateEntry(
   entry: AggregatableEntry,
   now = new Date(),
@@ -172,4 +218,15 @@ export async function aggregateEvent(
     nowIso,
   });
   return retry === "already_aggregated" ? "skipped" : "applied";
+}
+
+export async function aggregateGoalEvent(
+  event: AggregatableGoalEvent,
+  now = new Date(),
+): Promise<"applied" | "skipped"> {
+  const result = await applyGoalEvent(
+    buildGoalDayIncrement(event, now),
+    now.toISOString(),
+  );
+  return result === "already_aggregated" ? "skipped" : "applied";
 }

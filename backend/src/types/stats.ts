@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChannelNetwork } from "./channel.js";
+import type { GoalItem } from "./event.js";
 import type { GoalType } from "./goal.js";
 import type { DeviceType, OsType } from "../lib/userAgent.js";
 
@@ -24,6 +25,41 @@ export interface AggregatableEntry {
   siteKey?: string;
   source?: string;
   ts: string;
+}
+
+export interface AggregatableGoalEvent {
+  PK: string;
+  SK: string;
+  type: "event" | "conversion";
+  tenantId: string;
+  visitorId: string;
+  siteKey?: string;
+  name?: string;
+  value?: number;
+  item?: GoalItem;
+  method?: string;
+  orderId?: string;
+  ts: string;
+}
+
+export interface GoalDayItem {
+  hash: string;
+  id?: string;
+  type?: string;
+  name?: string;
+}
+
+export interface GoalDayIncrement {
+  eventPk: string;
+  eventSk: string;
+  tenantId: string;
+  day: string;
+  siteKey: string;
+  type: "event" | "conversion";
+  name: string;
+  count: number;
+  value: number;
+  item?: GoalDayItem;
 }
 
 export interface AggregatableEvent {

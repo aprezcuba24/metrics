@@ -8,9 +8,12 @@ import { docClient, getTableName } from "../lib/dynamo.js";
 import {
   STATS_DIM_PREFIX,
   STATS_PAGE_DAY_PREFIX,
+  goalEventDaySk,
+  goalItemDaySk,
   linkEventsPk,
   pageDaySk,
   pagesStatsPk,
+  siteStatsPk,
   statsDimSk,
   statsHourSk,
   statsTotalSk,
@@ -19,6 +22,7 @@ import {
 import { UNKNOWN_SITE_KEY } from "../lib/site.js";
 import type {
   DimensionRecord,
+  GoalDayIncrement,
   HourlyBucket,
   LinkTotalRecord,
   PageDayIncrement,
@@ -422,6 +426,154 @@ export async function applyPageEntry(
     }
     throw err;
   }
+}
+
+export type ApplyGoalEventResult = "applied" | "already_aggregated";
+
+const GOAL_EVENT_CONFLICT_ATTEMPTS = 4;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransactionConflict(err: TransactionCanceledException): boolean {
+  return (err.CancellationReasons ?? []).some(
+    (reason) => reason.Code === "TransactionConflict",
+  );
+}
+
+function goalCounterUpdate(input: {
+  tableName: string;
+  pk: string;
+  sk: string;
+  inc: GoalDayIncrement;
+  item?: GoalDayIncrement["item"];
+}) {
+  const { tableName, pk, sk, inc, item } = input;
+  const names: Record<string, string> = {
+    "#day": "day",
+    "#type": "type",
+    "#name": "name",
+    "#count": "count",
+    "#value": "value",
+  };
+  const values: Record<string, unknown> = {
+    ":tenantId": inc.tenantId,
+    ":day": inc.day,
+    ":siteKey": inc.siteKey,
+    ":type": inc.type,
+    ":name": inc.name,
+    ":one": inc.count,
+    ":value": inc.value,
+  };
+  const setParts = [
+    "tenantId = if_not_exists(tenantId, :tenantId)",
+    "#day = if_not_exists(#day, :day)",
+    "siteKey = if_not_exists(siteKey, :siteKey)",
+    "#type = if_not_exists(#type, :type)",
+    "#name = if_not_exists(#name, :name)",
+  ];
+
+  if (item?.id) {
+    setParts.push("itemId = if_not_exists(itemId, :itemId)");
+    values[":itemId"] = item.id;
+  }
+  if (item?.type) {
+    setParts.push("itemType = if_not_exists(itemType, :itemType)");
+    values[":itemType"] = item.type;
+  }
+  if (item?.name) {
+    setParts.push("itemName = :itemName");
+    values[":itemName"] = item.name;
+  }
+
+  return {
+    Update: {
+      TableName: tableName,
+      Key: { PK: pk, SK: sk },
+      UpdateExpression:
+        `SET ${setParts.join(", ")} ADD #count :one, #value :value`,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    },
+  };
+}
+
+async function writeGoalEvent(
+  inc: GoalDayIncrement,
+  nowIso: string,
+): Promise<ApplyGoalEventResult> {
+  const tableName = getTableName();
+  const pk = siteStatsPk(inc.tenantId, inc.siteKey);
+  const transactItems: NonNullable<
+    ConstructorParameters<typeof TransactWriteCommand>[0]["TransactItems"]
+  > = [
+    {
+      Update: {
+        TableName: tableName,
+        Key: { PK: inc.eventPk, SK: inc.eventSk },
+        UpdateExpression: "SET aggregatedAt = :now",
+        ConditionExpression:
+          "attribute_exists(PK) AND attribute_not_exists(aggregatedAt)",
+        ExpressionAttributeValues: { ":now": nowIso },
+      },
+    },
+    goalCounterUpdate({
+      tableName,
+      pk,
+      sk: goalEventDaySk(inc.day, inc.type, inc.name),
+      inc,
+    }),
+  ];
+
+  if (inc.item) {
+    transactItems.push(
+      goalCounterUpdate({
+        tableName,
+        pk,
+        sk: goalItemDaySk(inc.day, inc.type, inc.name, inc.item.hash),
+        inc,
+        item: inc.item,
+      }),
+    );
+  }
+
+  try {
+    await docClient.send(
+      new TransactWriteCommand({ TransactItems: transactItems }),
+    );
+    return "applied";
+  } catch (err) {
+    if (
+      err instanceof TransactionCanceledException &&
+      err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed"
+    ) {
+      return "already_aggregated";
+    }
+    throw err;
+  }
+}
+
+export async function applyGoalEvent(
+  inc: GoalDayIncrement,
+  nowIso: string,
+): Promise<ApplyGoalEventResult> {
+  for (let attempt = 0; attempt < GOAL_EVENT_CONFLICT_ATTEMPTS; attempt++) {
+    try {
+      return await writeGoalEvent(inc, nowIso);
+    } catch (err) {
+      if (
+        err instanceof TransactionCanceledException &&
+        isTransactionConflict(err) &&
+        attempt < GOAL_EVENT_CONFLICT_ATTEMPTS - 1
+      ) {
+        await sleep(20 * 2 ** attempt);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("No se pudo agregar el evento del objetivo");
 }
 
 export interface PageDayRecord {

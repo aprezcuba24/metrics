@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { itemHash } from "../../../backend/src/lib/keys.js";
 import {
   aggregateEntry,
   aggregateEvent,
+  aggregateGoalEvent,
+  buildGoalDayIncrement,
   buildPageDayIncrement,
   buildStatsIncrement,
   hourBucket,
@@ -9,14 +12,17 @@ import {
 import type {
   AggregatableEntry,
   AggregatableEvent,
+  AggregatableGoalEvent,
 } from "../../../backend/src/types/stats.js";
 
 const mockApplyStatsIncrement = vi.fn();
 const mockApplyPageEntry = vi.fn();
+const mockApplyGoalEvent = vi.fn();
 
 vi.mock("../../../backend/src/repositories/stats.js", () => ({
   applyStatsIncrement: (...args: unknown[]) => mockApplyStatsIncrement(...args),
   applyPageEntry: (...args: unknown[]) => mockApplyPageEntry(...args),
+  applyGoalEvent: (...args: unknown[]) => mockApplyGoalEvent(...args),
 }));
 
 const baseEvent = {
@@ -260,5 +266,86 @@ describe("aggregateEntry", () => {
     mockApplyPageEntry.mockResolvedValueOnce("already_aggregated");
     expect(await aggregateEntry(entry)).toBe("skipped");
     expect(mockApplyPageEntry).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("aggregateGoalEvent", () => {
+  const event: AggregatableGoalEvent = {
+    PK: "TENANT#t1#VISITOR#v1",
+    SK: "EVENT#2026-12-09T23:59:59.000Z#e10",
+    type: "event",
+    tenantId: "t1",
+    visitorId: "v1",
+    siteKey: "goal:g-1",
+    name: "share",
+    item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" },
+    ts: "2026-12-09T23:59:59.000Z",
+  };
+
+  beforeEach(() => {
+    mockApplyGoalEvent.mockReset();
+  });
+
+  it("cuenta el evento y el elemento en el día UTC", () => {
+    expect(buildGoalDayIncrement(event)).toEqual({
+      eventPk: event.PK,
+      eventSk: event.SK,
+      tenantId: "t1",
+      day: "2026-12-09",
+      siteKey: "goal:g-1",
+      type: "event",
+      name: "share",
+      count: 1,
+      value: 0,
+      item: {
+        hash: itemHash("product", "arroz-1kg"),
+        id: "arroz-1kg",
+        type: "product",
+        name: "Arroz 1 kg",
+      },
+    });
+  });
+
+  it("sin id usa el nombre; solo type no crea fila de elemento", () => {
+    expect(
+      buildGoalDayIncrement({
+        ...event,
+        item: { type: "product", name: "Arroz 1 kg" },
+      }).item,
+    ).toEqual({
+      hash: itemHash("product", "Arroz 1 kg"),
+      type: "product",
+      name: "Arroz 1 kg",
+    });
+    expect(
+      buildGoalDayIncrement({ ...event, item: { type: "product" } }).item,
+    ).toBeUndefined();
+    expect(buildGoalDayIncrement({ ...event, item: undefined }).item).toBeUndefined();
+  });
+
+  it("separa conversión de evento y usa nombre vacío y sitio unknown", () => {
+    const conversion = buildGoalDayIncrement({
+      ...event,
+      type: "conversion",
+      name: undefined,
+      siteKey: undefined,
+      value: 24.5,
+    });
+    expect(conversion.type).toBe("conversion");
+    expect(conversion.name).toBe("");
+    expect(conversion.siteKey).toBe("unknown");
+    expect(conversion.value).toBe(24.5);
+    expect(buildGoalDayIncrement({ ...event, type: "conversion" }).type).toBe(
+      "conversion",
+    );
+  });
+
+  it("aplica el evento y omite si ya estaba agregado", async () => {
+    mockApplyGoalEvent.mockResolvedValueOnce("applied");
+    expect(await aggregateGoalEvent(event)).toBe("applied");
+
+    mockApplyGoalEvent.mockResolvedValueOnce("already_aggregated");
+    expect(await aggregateGoalEvent(event)).toBe("skipped");
+    expect(mockApplyGoalEvent).toHaveBeenCalledTimes(2);
   });
 });
