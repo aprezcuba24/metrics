@@ -49,6 +49,7 @@ describe("services/events", () => {
     vi.clearAllMocks();
     vi.mocked(tenantsRepo.getTenantIdByPublicKey).mockResolvedValue("t-1");
     vi.mocked(tenantsRepo.getTenant).mockResolvedValue(tenant);
+    vi.mocked(goalsRepo.listGoals).mockResolvedValue([appGoal]);
   });
 
   it("rechaza con 401 si falta la clave pública o no existe", async () => {
@@ -147,14 +148,23 @@ describe("services/events", () => {
     );
   });
 
-  it("atribuye conversión si existe ATTR y descarta si no existe", async () => {
+  it("guarda conversión sin ATTR en el objetivo y atribuye si existe ATTR", async () => {
     vi.mocked(eventsRepo.getAttribution).mockResolvedValueOnce(null);
+    vi.mocked(eventsRepo.putGoalEvent).mockResolvedValue("stored");
     const unattributed = await ingestEvent(
       { publicKey: "pk_valid", userAgent: "UA" },
       { type: "conversion", visitorId: "v-1", name: "signup" },
     );
     expect(unattributed).toEqual({ accepted: true, attributed: false });
-    expect(eventsRepo.putConversion).not.toHaveBeenCalled();
+    expect(eventsRepo.putGoalEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "conversion",
+        visitorId: "v-1",
+        name: "signup",
+        siteKey: "unknown",
+      }),
+    );
+    expect(vi.mocked(eventsRepo.putGoalEvent).mock.calls[0]).toHaveLength(1);
 
     vi.mocked(eventsRepo.getAttribution).mockResolvedValueOnce({
       tenantId: "t-1",
@@ -165,14 +175,20 @@ describe("services/events", () => {
       goalId: "g-1",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    vi.mocked(eventsRepo.putConversion).mockResolvedValue();
 
     const attributed = await ingestEvent(
       { publicKey: "pk_valid", userAgent: "UA" },
       { type: "conversion", visitorId: "v-1", name: "purchase", value: 49.5 },
     );
     expect(attributed).toEqual({ accepted: true, attributed: true });
-    expect(eventsRepo.putConversion).toHaveBeenCalledWith(
+    expect(eventsRepo.putGoalEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "conversion",
+        visitorId: "v-1",
+        name: "purchase",
+        value: 49.5,
+        siteKey: "goal:g-1",
+      }),
       expect.objectContaining({
         type: "conversion",
         code: "abc123",
@@ -182,7 +198,108 @@ describe("services/events", () => {
       }),
     );
   });
+
+  it("guarda un evento genérico aunque no haya atribución", async () => {
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValue(null);
+    vi.mocked(eventsRepo.putGoalEvent).mockResolvedValue("stored");
+
+    const result = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      {
+        type: "event",
+        visitorId: "v-1",
+        name: "share",
+        site: "g-1",
+        item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" },
+        method: "whatsapp",
+      },
+    );
+
+    expect(result).toEqual({ accepted: true, attributed: false });
+    expect(eventsRepo.putGoalEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "event",
+        name: "share",
+        siteKey: "goal:g-1",
+        method: "whatsapp",
+        item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" },
+      }),
+    );
+  });
+
+  it("usa el objetivo del mensaje si la conversión atribuida no trae sitio", async () => {
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValue({
+      tenantId: "t-1",
+      visitorId: "v-1",
+      code: "abc123",
+      messageId: "m-1",
+      channelId: "c-1",
+      goalId: "g-1",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    vi.mocked(eventsRepo.putGoalEvent).mockResolvedValue("stored");
+
+    await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      { type: "conversion", visitorId: "v-1", name: "purchase" },
+    );
+
+    expect(eventsRepo.putGoalEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ siteKey: "goal:g-1" }),
+      expect.anything(),
+    );
+  });
+
+  it("rechaza site inválido en una conversión y acepta un duplicado con 202", async () => {
+    await expect(
+      ingestEvent(
+        { publicKey: "pk_valid", userAgent: "UA" },
+        { type: "conversion", visitorId: "v-1", name: "purchase", site: "nope" },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValue({
+      tenantId: "t-1",
+      visitorId: "v-1",
+      code: "abc123",
+      messageId: "m-1",
+      channelId: "c-1",
+      goalId: "g-1",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    vi.mocked(eventsRepo.putGoalEvent).mockResolvedValue("duplicate");
+
+    const duplicated = await ingestEvent(
+      { publicKey: "pk_valid", userAgent: "UA" },
+      {
+        type: "conversion",
+        visitorId: "v-1",
+        name: "purchase",
+        orderId: "ord-1",
+      },
+    );
+    expect(duplicated).toEqual({ accepted: true, attributed: false });
+  });
+
+  it("WebView local con site atribuye el sitio del objetivo", async () => {
+    vi.mocked(tenantsRepo.getTenant).mockResolvedValue({
+      ...tenant,
+      allowedOrigins: ["https://localhost"],
+    });
+    vi.mocked(eventsRepo.getAttribution).mockResolvedValue(null);
+    vi.mocked(eventsRepo.putGoalEvent).mockResolvedValue("stored");
+
+    await ingestEvent(
+      { publicKey: "pk_valid", origin: "https://localhost", userAgent: "UA" },
+      { type: "event", visitorId: "v-1", name: "view_item", site: "g-1" },
+    );
+
+    expect(eventsRepo.putGoalEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ siteKey: "goal:g-1" }),
+    );
+  });
 });
+
 
 describe("services/events: path y entry", () => {
   beforeEach(() => {

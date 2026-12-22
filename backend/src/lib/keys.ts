@@ -16,6 +16,8 @@ export const STATS_TOTAL_SK = "STATS#TOTAL";
 export const STATS_HOUR_PREFIX = "STATS#H#";
 export const STATS_DIM_PREFIX = "STATS#D#";
 export const ENTRY_PREFIX = "ENTRY#";
+export const GOAL_EVENT_PREFIX = "EVENT#";
+export const ORDER_PREFIX = "ORDER#";
 export const STATS_PAGE_DAY_PREFIX = "STATS#PD#";
 
 export function tenantPk(tenantId: string): string {
@@ -96,6 +98,24 @@ export function statsHourSk(hour: string): string {
 
 export function entriesPk(tenantId: string): string {
   return `${tenantPk(tenantId)}#ENTRIES`;
+}
+
+export function visitorEventsPk(tenantId: string, visitorId: string): string {
+  return `${tenantPk(tenantId)}#${VISITOR_PREFIX}${visitorId}`;
+}
+
+export function goalEventSk(tsUtc: string, id: string): string {
+  return `${GOAL_EVENT_PREFIX}${tsUtc}#${id}`;
+}
+
+export function orderPk(
+  tenantId: string,
+  siteKey: string,
+  type: string,
+  name: string,
+  orderId: string,
+): string {
+  return `${tenantPk(tenantId)}#${ORDER_PREFIX}${siteKey}#${type}#${name}#${orderId}`;
 }
 
 export function entrySk(ts: string, id: string): string {

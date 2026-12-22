@@ -72,7 +72,7 @@ flowchart LR
 - **Extensión vs creación**: se extienden `conversion`, `mt.track`, el contrato y el overview de enlaces. Se crean el tipo de evento genérico, `mt.event`, los contadores por sitio, el reporte del objetivo y los embudos. El objetivo sigue siendo la entidad de siempre: no hay entidad «sitio» nueva.
 - **Invariantes**:
   - El `tenantId` de la ingesta sale de la clave pública. El del panel sale del JWT o de la clave de API. Nunca del cuerpo.
-  - Con cabecera `Origin`, el sitio sale de esa cabecera y se ignora `site`. Sin `Origin`, `site` es el id de un objetivo `app` de ese tenant; si viene y no lo es, 400.
+  - Con cabecera `Origin`, el sitio sale de esa cabecera y se ignora `site`, salvo que el `Origin` sea un contenedor local (`localhost` o `appassets.androidplatform.net`) y llegue `site`: entonces manda `site`. Sin `Origin`, `site` es el id de un objetivo `app` de ese tenant; si viene y no lo es, 400.
   - Una conversión sigue atribuyéndose al último mensaje del visitante para las métricas de mensaje. Si no hay atribución, no se crea `CONV#` y sí se guarda el evento del objetivo.
   - `mt.event` no suma conversiones. `mt.track` sí sigue sumándolas.
   - Un evento se guarda y se cuenta aunque no pertenezca a ningún embudo.
@@ -140,7 +140,7 @@ flowchart LR
 ## Checklist
 
 - [x] **0. Este documento.** `docs/objetivos/OBJETIVOS.md`.
-- [ ] **1. Captura.** El evento genérico, las conversiones sin mensaje y las compras sin duplicar quedan guardados.
+- [x] **1. Captura.** El evento genérico, las conversiones sin mensaje y las compras sin duplicar quedan guardados. [`01-captura.md`](01-captura.md).
 - [ ] **2. Integración.** `mt.event`, ejemplos de Kotlin y Swift, e instrucciones de `configure_site`.
 - [ ] **3. Agregación.** Contadores diarios por objetivo, evento y elemento.
 - [ ] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días.
@@ -151,4 +151,4 @@ flowchart LR
 
 ## Siguiente paso
 
-Abrir el **punto 1** con un plan corto en `docs/objetivos/01-captura.md`.
+Abrir el **punto 2** con un plan corto en `docs/objetivos/02-integracion.md`.

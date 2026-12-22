@@ -1,6 +1,6 @@
 # Contrato HTTP de eventos (`POST /v1/events`)
 
-Este documento describe cómo integrar una aplicación (web o móvil) con la ingesta de eventos de visitas y conversiones.
+Este documento describe cómo integrar una aplicación (web o móvil) con la ingesta de eventos de visitas, entradas, acciones y conversiones.
 
 ## Endpoint y cabeceras
 
@@ -47,33 +47,64 @@ Se envía **una vez por sesión**, venga o no el visitante de un enlace con `mt`
 - `path` es obligatorio (mismas reglas de normalización que en `visit`). Si no es una ruta válida, el evento se acepta (202) pero se descarta.
 - `viaMessage` indica si la sesión llegó con `?mt=`; por defecto `false`.
 - `referrer` es opcional. En web, `mt.js` envía `document.referrer`. El servidor lo usa para clasificar la fuente (Google orgánico, IA, otro, directo) y **no lo guarda**.
-- `site` es opcional y solo aplica a clientes **sin** cabecera `Origin` (apps nativas): debe ser el **id del objetivo** `type: app` de ese tenant. Si la petición trae `Origin`, el servidor ignora `site` y resuelve el sitio con ese origen. Si no hay `Origin` ni `site`, la entrada se acepta y queda en «Sin sitio».
+- `site` es opcional y aplica a clientes **sin** cabecera `Origin` (apps nativas) y a una WebView cuyo `Origin` es un contenedor local (`http://localhost`, `https://localhost` o `https://appassets.androidplatform.net`): debe ser el **id del objetivo** `type: app` de ese tenant. Si la petición trae cualquier otro `Origin`, el servidor ignora `site` y resuelve el sitio con ese origen. Si no hay `Origin` ni `site`, la entrada se acepta y queda en «Sin sitio». El `Origin` de la WebView, si se envía, debe figurar en los orígenes permitidos. `file://` y `capacitor://` no se pueden registrar: esas apps deben enviar desde código nativo, sin `Origin`.
 - En apps móviles, envíalo al abrir la app (o al iniciar una sesión nueva) con la ruta del deep link (`uri.path` + query sin `mt`), o `/` si no hay, y con `site` igual al id del objetivo app.
 - `mt.js` lo envía automáticamente y lo deduplica por sesión (no envía `site`).
 
 ### 3. Evento de conversión (`conversion`)
 
-Se envía cuando el visitante completa una acción relevante (registro, compra, etc.). No necesita `code`: el servidor lo atribuye al último `code` registrado para ese `visitorId` (último toque). Si el visitante no tiene atribución previa, el evento se descarta silenciosamente.
+Se envía cuando el visitante completa una acción relevante (registro, compra, etc.). No necesita `code`: el servidor lo atribuye al último `code` registrado para ese `visitorId` (último toque). Si hay atribución, la conversión sigue contando en las métricas del mensaje. Si no hay atribución, no se crea esa métrica de mensaje y el evento sí queda guardado en el objetivo.
+
+Una compra se envía **solo** como `conversion`. Si también se envía como `event`, son dos eventos distintos y ambos se guardan.
 
 ```json
 {
   "type": "conversion",
   "visitorId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "signup",
-  "value": 1,
+  "name": "purchase",
+  "value": 24.5,
+  "site": "550e8400-e29b-41d4-a716-446655440001",
+  "item": { "id": "arroz-1kg", "type": "product", "name": "Arroz 1 kg" },
+  "method": "card",
+  "orderId": "ord-1001",
   "ts": "2026-12-09T15:35:00.000Z"
 }
 ```
 
 - `ts` es opcional (ISO 8601 con zona horaria); si se omite, el servidor usa su hora actual.
 - `name` y `value` son opcionales.
+- `site` sigue la misma regla que en `entry`. Si no hay sitio y la conversión está atribuida, se usa el objetivo del mensaje. Si no hay sitio ni atribución, queda en «Sin sitio». Si `site` viene y no es un objetivo app del tenant, responde 400.
+- `item.id`, `item.type` y `item.name` son opcionales. Identifican el producto o el artículo. No se envían datos personales.
+- `method` es opcional (por ejemplo, el medio de pago o de compartir).
+- `orderId` es opcional. Evita guardar dos veces la misma compra del mismo sitio, tipo y nombre. Un reenvío responde 202 y no escribe nada, tampoco una segunda conversión de mensaje.
+- `value` se guarda tal cual. Cada objetivo usa una sola moneda.
+
+### 4. Evento de objetivo (`event`)
+
+Se envía cuando ocurre una acción en el sitio o la apk, llegue o no el visitante por un mensaje. No suma conversiones. No hace falta declararlo como paso de un embudo.
+
+```json
+{
+  "type": "event",
+  "visitorId": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "share",
+  "site": "550e8400-e29b-41d4-a716-446655440001",
+  "item": { "id": "arroz-1kg", "type": "product", "name": "Arroz 1 kg" },
+  "method": "whatsapp",
+  "ts": "2026-12-09T15:32:00.000Z"
+}
+```
+
+- `name` es obligatorio (hasta 100 caracteres). Nombres recomendados: `view_item`, `add_to_cart`, `begin_checkout`, `purchase` y `share`. También se admiten nombres propios.
+- `site`, `item`, `method`, `orderId` y `ts` siguen las mismas reglas que en `conversion`.
+- Un `event` con `name: "purchase"` no sustituye a la conversión: la compra se envía como `conversion`.
 
 ## Códigos de respuesta
 
 | Código | Significado |
 | --- | --- |
-| `202` | Evento aceptado (incluye conversiones sin atribución previa, que se descartan). |
-| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita, falta `path` en una entrada, falta `visitorId`, o `site` no es un objetivo app del tenant). |
+| `202` | Evento aceptado. Incluye conversiones sin atribución previa (se guardan en el objetivo y no en el mensaje) y compras repetidas con el mismo `orderId` (no se vuelven a escribir). |
+| `400` | JSON inválido o campos fuera de esquema (por ejemplo, falta `code` en una visita, falta `path` en una entrada, falta `name` en un evento, falta `visitorId`, o `site` no es un objetivo app del tenant). |
 | `401` | Falta `x-mt-key` o la clave pública no existe. |
 | `403` | La petición incluye `Origin` y no figura en los orígenes permitidos del tenant. |
 | `404` | El `code` de la visita no existe, pertenece a otro tenant o no corresponde a un objetivo de tipo `app`. |

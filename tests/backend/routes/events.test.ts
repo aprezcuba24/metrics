@@ -88,6 +88,30 @@ describe("events route", () => {
     expect(eventsService.ingestEvent).not.toHaveBeenCalled();
   });
 
+  it("acepta event con name y rechaza event sin name con 400", async () => {
+    vi.mocked(eventsService.ingestEvent).mockResolvedValue({
+      accepted: true,
+      attributed: false,
+    });
+    const send = (body: unknown) =>
+      app.request("/v1/events", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-mt-key": "pk_123" },
+        body: JSON.stringify(body),
+      });
+
+    const ok = await send({
+      type: "event",
+      visitorId: "v-1",
+      name: "share",
+      item: { id: "sku-1" },
+    });
+    expect(ok.status).toBe(202);
+
+    const bad = await send({ type: "event", visitorId: "v-1" });
+    expect(bad.status).toBe(400);
+  });
+
   it("responde 400 si falta code en una visita", async () => {
     const response = await app.request("/v1/events", {
       method: "POST",

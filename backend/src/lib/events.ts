@@ -33,6 +33,14 @@ export function truncateUserAgent(userAgent: string): string {
   return userAgent.slice(0, MAX_USER_AGENT_LENGTH);
 }
 
+/** Convierte un ISO con zona a UTC para ordenar el recorrido del visitante. */
+export function utcIso(ts: string, fallback = new Date()): string {
+  const parsed = new Date(ts);
+  return Number.isNaN(parsed.getTime())
+    ? fallback.toISOString()
+    : parsed.toISOString();
+}
+
 export interface LandingPathParam {
   key: string;
   value: string;

@@ -3,6 +3,7 @@ import {
   MAX_LANDING_PATH_LENGTH,
   normalizeLandingPath,
   splitLandingPath,
+  utcIso,
 } from "../../../backend/src/lib/events.js";
 
 describe("normalizeLandingPath", () => {
@@ -48,3 +49,12 @@ describe("splitLandingPath", () => {
     });
   });
 });
+
+describe("utcIso", () => {
+  it("pasa un ISO con zona a UTC", () => {
+    expect(utcIso("2026-12-09T15:30:00.000-05:00")).toBe(
+      "2026-12-09T20:30:00.000Z",
+    );
+  });
+});
+

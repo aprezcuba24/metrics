@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { createDocClient } from "../../backend/src/lib/dynamo.js";
 import {
   CONVERSION_PREFIX,
+  GOAL_EVENT_PREFIX,
   VISIT_PREFIX,
   linkEventsPk,
+  visitorEventsPk,
 } from "../../backend/src/lib/keys.js";
 
 const API_URL = process.env.API_URL ?? "http://localhost:3000";
@@ -203,4 +205,108 @@ describe("Ingesta de eventos (integración)", () => {
     expect(convItem?.name).toBe("signup");
     expect(convItem?.value).toBe(1);
   });
+
+  it("guarda conversión sin mensaje sin CONV# y no duplica una compra con orderId", async () => {
+    const suffix = Date.now();
+    const tenant = await login(`events-goal-${suffix}@ejemplo.com`);
+    const settings = await api<{ publicKey: string }>(
+      tenant.idToken,
+      "/v1/settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({ allowedOrigins: ["https://tienda.com"] }),
+      },
+    );
+    expect(settings.status).toBe(200);
+    const publicKey = settings.body.publicKey;
+
+    const goalApp = await api<{ id: string }>(tenant.idToken, "/v1/goals", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Tienda",
+        type: "app",
+        url: "https://tienda.com",
+      }),
+    });
+    expect(goalApp.status).toBe(201);
+
+    const unattributedVisitor = `vis-free-${suffix}`;
+    const unattributed = await fetch(`${API_URL}/v1/events`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-mt-key": publicKey,
+        origin: "https://tienda.com",
+      },
+      body: JSON.stringify({
+        type: "conversion",
+        visitorId: unattributedVisitor,
+        name: "signup",
+      }),
+    });
+    expect(unattributed.status).toBe(202);
+
+    const doc = createDocClient(DYNAMODB_ENDPOINT);
+    const goalEvents = await doc.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": visitorEventsPk(tenant.tenantId, unattributedVisitor),
+        },
+      }),
+    );
+    const stored = (goalEvents.Items ?? []).filter((item) =>
+      String(item.SK).startsWith(GOAL_EVENT_PREFIX),
+    );
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.type).toBe("conversion");
+    expect(stored[0]?.name).toBe("signup");
+    expect(stored[0]?.siteKey).toBe(`goal:${goalApp.body.id}`);
+
+    const purchaseVisitor = `vis-buy-${suffix}`;
+    const purchaseBody = {
+      type: "conversion",
+      visitorId: purchaseVisitor,
+      name: "purchase",
+      value: 12,
+      orderId: `ord-${suffix}`,
+    };
+    const first = await fetch(`${API_URL}/v1/events`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-mt-key": publicKey,
+        origin: "https://tienda.com",
+      },
+      body: JSON.stringify(purchaseBody),
+    });
+    const second = await fetch(`${API_URL}/v1/events`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-mt-key": publicKey,
+        origin: "https://tienda.com",
+      },
+      body: JSON.stringify(purchaseBody),
+    });
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+
+    const purchases = await doc.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": visitorEventsPk(tenant.tenantId, purchaseVisitor),
+        },
+      }),
+    );
+    const purchaseEvents = (purchases.Items ?? []).filter((item) =>
+      String(item.SK).startsWith(GOAL_EVENT_PREFIX),
+    );
+    expect(purchaseEvents).toHaveLength(1);
+    expect(purchaseEvents[0]?.orderId).toBe(`ord-${suffix}`);
+  });
 });
+
