@@ -44,6 +44,7 @@ export interface ConfigureSiteResult {
   };
   snippet: string;
   trackExample: string;
+  eventExample: string;
   install: string;
 }
 
@@ -72,6 +73,11 @@ export function buildInstallText(): string {
     "El sitio no tiene el script. Añádelo en el HTML raíz, dentro de <head>, para que cargue en todas las páginas.",
     "La visita se registra sola si la URL trae ?mt=.",
     'En el alta, llama a window.mt?.track("signup", { value: 1 }).',
+    "Una acción del sitio, como ver, añadir al carrito o compartir un producto o un artículo, se registra con mt.event y no suma conversiones.",
+    "Nombres recomendados: view_item, add_to_cart, begin_checkout, purchase y share. También se admiten nombres propios.",
+    'La compra va solo con mt.track("purchase", { value, orderId, item }). orderId evita contar dos veces la misma compra.',
+    "item lleva id, type y name del producto o del artículo. No se envían datos personales.",
+    "Una apk no usa el script: envía POST /v1/events con site igual al goal.id de esta respuesta.",
     "Si el repo ya incluye este data-key, no insertes otro script.",
   ].join(" ");
 }
@@ -215,6 +221,8 @@ export async function configureSite(
 
   const snippet = buildSnippet(client.apiUrl, settings.publicKey);
   const trackExample = 'window.mt?.track("signup", { value: 1 })';
+  const eventExample =
+    'window.mt?.event("share", { item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" }, method: "whatsapp" })';
 
   return {
     publicKey: settings.publicKey,
@@ -233,6 +241,7 @@ export async function configureSite(
     created,
     snippet,
     trackExample,
+    eventExample,
     install: buildInstallText(),
   };
 }

@@ -127,10 +127,18 @@ En los despliegues `dev` y `prod`, el panel, `mt.js` y la API comparten la misma
 ></script>
 ```
 
-La visita se registra automáticamente cuando la URL trae `?mt=<code>` (deduplicada por sesión), junto con la ruta de entrada (`path`). Además, `mt.js` envía un evento `entry` por sesión con la primera página abierta, tenga o no `mt`. Para registrar conversiones:
+La visita se registra automáticamente cuando la URL trae `?mt=<code>` (deduplicada por sesión), junto con la ruta de entrada (`path`). Además, `mt.js` envía un evento `entry` por sesión con la primera página abierta, tenga o no `mt`. `mt.event` registra una acción y no suma conversiones. `mt.track` registra una conversión. La compra va **solo** por `track`. Un `item.id` numérico se envía como texto. No se envían datos personales.
 
 ```js
-window.mt?.track("signup", { value: 1 });
+window.mt?.event("share", {
+  item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" },
+  method: "whatsapp",
+});
+window.mt?.track("purchase", {
+  value: 24.5,
+  orderId: "ord-1001",
+  item: { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" },
+});
 ```
 
 ## Ejemplo Android (Kotlin)
@@ -196,13 +204,40 @@ class MetricsClient(
         )
     }
 
-    fun trackConversion(name: String, value: Double? = null) {
+    // Una compra se envía solo como conversión.
+    fun trackConversion(
+        name: String,
+        value: Double? = null,
+        item: JSONObject? = null,
+        method: String? = null,
+        orderId: String? = null,
+    ) {
         val body = JSONObject()
             .put("type", "conversion")
             .put("visitorId", visitorId())
             .put("name", name)
+            .put("site", siteGoalId)
             .put("ts", Instant.now().toString())
         if (value != null) body.put("value", value)
+        if (item != null) body.put("item", item)
+        if (method != null) body.put("method", method)
+        if (orderId != null) body.put("orderId", orderId)
+        send(body)
+    }
+
+    fun trackEvent(
+        name: String,
+        item: JSONObject? = null,
+        method: String? = null,
+    ) {
+        val body = JSONObject()
+            .put("type", "event")
+            .put("visitorId", visitorId())
+            .put("name", name)
+            .put("site", siteGoalId)
+            .put("ts", Instant.now().toString())
+        if (item != null) body.put("item", item)
+        if (method != null) body.put("method", method)
         send(body)
     }
 
@@ -292,14 +327,42 @@ final class MetricsClient {
         ])
     }
 
-    func trackConversion(name: String, value: Double? = nil) {
+    // Una compra se envía solo como conversión.
+    func trackConversion(
+        name: String,
+        value: Double? = nil,
+        item: [String: String]? = nil,
+        method: String? = nil,
+        orderId: String? = nil,
+    ) {
         var payload: [String: Any] = [
             "type": "conversion",
             "visitorId": visitorId,
             "name": name,
+            "site": siteGoalId,
             "ts": ISO8601DateFormatter().string(from: Date()),
         ]
         if let value { payload["value"] = value }
+        if let item { payload["item"] = item }
+        if let method { payload["method"] = method }
+        if let orderId { payload["orderId"] = orderId }
+        send(payload)
+    }
+
+    func trackEvent(
+        name: String,
+        item: [String: String]? = nil,
+        method: String? = nil,
+    ) {
+        var payload: [String: Any] = [
+            "type": "event",
+            "visitorId": visitorId,
+            "name": name,
+            "site": siteGoalId,
+            "ts": ISO8601DateFormatter().string(from: Date()),
+        ]
+        if let item { payload["item"] = item }
+        if let method { payload["method"] = method }
         send(payload)
     }
 

@@ -141,7 +141,7 @@ flowchart LR
 
 - [x] **0. Este documento.** `docs/objetivos/OBJETIVOS.md`.
 - [x] **1. Captura.** El evento genérico, las conversiones sin mensaje y las compras sin duplicar quedan guardados. [`01-captura.md`](01-captura.md).
-- [ ] **2. Integración.** `mt.event`, ejemplos de Kotlin y Swift, e instrucciones de `configure_site`.
+- [x] **2. Integración.** `mt.event`, ejemplos de Kotlin y Swift, e instrucciones de `configure_site`. [`02-integracion.md`](02-integracion.md).
 - [ ] **3. Agregación.** Contadores diarios por objetivo, evento y elemento.
 - [ ] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días.
 - [ ] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard.
@@ -151,4 +151,4 @@ flowchart LR
 
 ## Siguiente paso
 
-Abrir el **punto 2** con un plan corto en `docs/objetivos/02-integracion.md`.
+Abrir el **punto 3** con un plan corto en `docs/objetivos/03-agregacion.md`.
