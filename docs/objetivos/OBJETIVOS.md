@@ -144,11 +144,11 @@ flowchart LR
 - [x] **2. Integración.** `mt.event`, ejemplos de Kotlin y Swift, e instrucciones de `configure_site`. [`02-integracion.md`](02-integracion.md).
 - [x] **3. Agregación.** Contadores diarios por objetivo, evento y elemento. [`03-agregacion.md`](03-agregacion.md).
 - [x] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días. [`04-lectura.md`](04-lectura.md).
-- [ ] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard.
+- [x] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard. [`05-reporte.md`](05-reporte.md).
 - [ ] **6. Definir embudos.** Plantilla de venta como ejemplo, API y varios embudos editables por objetivo.
 - [ ] **7. Calcular embudos.** Avance por visitante, pasos y elemento de origen. Los eventos fuera de un embudo siguen contando.
 - [ ] **8. Ver embudos.** Pasos, abandono y, cuando el recorrido trae elemento, cuál inició cada recorrido completado.
 
 ## Siguiente paso
 
-Abrir el **punto 5** con un plan corto en `docs/objetivos/05-reporte.md`.
+Abrir el **punto 6** con un plan corto en `docs/objetivos/06-definir-embudos.md`.

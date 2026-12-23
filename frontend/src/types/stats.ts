@@ -64,6 +64,58 @@ export interface PagesStatsResponse {
   sites: PagesSiteRow[];
 }
 
+export interface GoalSessions {
+  total: number;
+  viaMessage: number;
+  direct: number;
+  google: number;
+  ai: number;
+  referral: number;
+}
+
+export interface GoalMessageRow extends CounterTotals {
+  messageId: string;
+  title: string;
+}
+
+export interface GoalChannelRow extends CounterTotals {
+  channelId: string;
+  name: string;
+}
+
+export interface GoalEventItemRow {
+  id?: string;
+  type?: string;
+  name?: string;
+  count: number;
+  value: number;
+}
+
+export interface GoalEventRow {
+  type: "event" | "conversion";
+  name: string;
+  count: number;
+  value: number;
+  items: GoalEventItemRow[];
+}
+
+export interface GoalStatsResponse {
+  goal: {
+    id: string;
+    name: string;
+    type: GoalType;
+    url: string;
+  };
+  days: number;
+  from: string;
+  to: string;
+  totals: CounterTotals & { joinIntent: number };
+  sessions: GoalSessions | null;
+  messages: GoalMessageRow[];
+  channels: GoalChannelRow[];
+  events: GoalEventRow[];
+}
+
 export interface KpiSummary extends CounterTotals {
   joinIntent: number;
   exposedAudience: number;

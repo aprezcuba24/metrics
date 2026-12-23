@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChannelsPage } from "../../../frontend/src/pages/ChannelsPage";
 import { GoalsPage } from "../../../frontend/src/pages/GoalsPage";
@@ -35,7 +36,11 @@ describe("páginas CRUD", () => {
   });
 
   it("abre el modal de crear objetivo sin errores", async () => {
-    render(<GoalsPage />);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>,
+    );
     await waitFor(() =>
       expect(screen.getByText("Todavía no hay objetivos")).toBeTruthy(),
     );

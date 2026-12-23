@@ -11,6 +11,7 @@ import { ConfirmPage } from "@/pages/ConfirmPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { DocsPage } from "@/pages/DocsPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
+import { GoalMetricsPage } from "@/pages/GoalMetricsPage";
 import { GoalsPage } from "@/pages/GoalsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MessageMetricsPage } from "@/pages/MessageMetricsPage";
@@ -70,6 +71,10 @@ export function App() {
                 <Route
                   path="/metrics/messages/:id"
                   element={<MessageMetricsPage />}
+                />
+                <Route
+                  path="/metrics/goals/:id"
+                  element={<GoalMetricsPage />}
                 />
               </Route>
             </Routes>

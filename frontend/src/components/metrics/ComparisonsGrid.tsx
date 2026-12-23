@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { BarComparisonChart } from "@/components/ui/BarComparisonChart";
 import type {
   ChannelComparisonRow,
@@ -33,6 +34,22 @@ export function ComparisonsGrid({
         data={byGoal.map((g) => ({ label: g.name, value: g.uniqueVisitors }))}
         valueLabel="Visitantes únicos"
         color="var(--chart-2)"
+        footer={
+          byGoal.length > 0 ? (
+            <ul className="mt-3 space-y-1">
+              {byGoal.map((goal) => (
+                <li key={goal.goalId}>
+                  <Link
+                    to={`/metrics/goals/${goal.goalId}`}
+                    className="text-sm font-medium hover:underline"
+                  >
+                    {goal.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : undefined
+        }
       />
       <BarComparisonChart
         title="Por día de publicación"
