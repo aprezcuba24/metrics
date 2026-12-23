@@ -11,7 +11,9 @@ import {
   STATS_EVENT_DAY_PREFIX,
   STATS_ITEM_DAY_PREFIX,
   STATS_PAGE_DAY_PREFIX,
+  funnelDayPrefix,
   funnelDaySk,
+  funnelItemDayPrefix,
   funnelItemDaySk,
   goalEventDaySk,
   goalFunnelStatsPk,
@@ -939,6 +941,116 @@ export async function queryGoalEventDays(
       name: typeof item.name === "string" ? item.name : "",
       count: toNumber(item.count),
       value: toNumber(item.value),
+    });
+  }
+  return records;
+}
+
+const MAX_FUNNEL_STEPS = 8;
+
+export interface FunnelDayRecord {
+  day: string;
+  steps: number[];
+}
+
+export interface FunnelItemDayRecord {
+  day: string;
+  hash: string;
+  count: number;
+  itemId?: string;
+  itemType?: string;
+  itemName?: string;
+}
+
+function funnelStepCounts(item: Record<string, unknown>): number[] {
+  return Array.from({ length: MAX_FUNNEL_STEPS }, (_, index) =>
+    toNumber(item[`s${index}`]),
+  );
+}
+
+async function queryGoalFunnelItems(
+  tenantId: string,
+  goalId: string,
+  fromSk: string,
+  toSk: string,
+): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: getTableName(),
+        KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+        ExpressionAttributeValues: {
+          ":pk": goalFunnelStatsPk(tenantId, goalId),
+          ":from": fromSk,
+          ":to": toSk,
+        },
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+      }),
+    );
+    items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+    startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return items;
+}
+
+export async function queryFunnelDays(
+  tenantId: string,
+  goalId: string,
+  funnelId: string,
+  version: number,
+  fromDay: string,
+  toDay: string,
+): Promise<FunnelDayRecord[]> {
+  const prefix = funnelDayPrefix(funnelId, version);
+  const items = await queryGoalFunnelItems(
+    tenantId,
+    goalId,
+    `${prefix}${fromDay}`,
+    `${prefix}${toDay}\uffff`,
+  );
+  const records: FunnelDayRecord[] = [];
+  for (const item of items) {
+    if (typeof item.day !== "string") continue;
+    records.push({
+      day: item.day,
+      steps: funnelStepCounts(item),
+    });
+  }
+  return records;
+}
+
+export async function queryFunnelItemDays(
+  tenantId: string,
+  goalId: string,
+  funnelId: string,
+  version: number,
+  fromDay: string,
+  toDay: string,
+): Promise<FunnelItemDayRecord[]> {
+  const prefix = funnelItemDayPrefix(funnelId, version);
+  const items = await queryGoalFunnelItems(
+    tenantId,
+    goalId,
+    `${prefix}${fromDay}#`,
+    `${prefix}${toDay}#\uffff`,
+  );
+  const records: FunnelItemDayRecord[] = [];
+  for (const item of items) {
+    if (typeof item.day !== "string" || typeof item.SK !== "string") continue;
+    const hash =
+      typeof item.itemHash === "string" && item.itemHash.length > 0
+        ? item.itemHash
+        : itemHashFromSk(item.SK);
+    if (!hash) continue;
+    records.push({
+      day: item.day,
+      hash,
+      count: toNumber(item.count),
+      ...(typeof item.itemId === "string" ? { itemId: item.itemId } : {}),
+      ...(typeof item.itemType === "string" ? { itemType: item.itemType } : {}),
+      ...(typeof item.itemName === "string" ? { itemName: item.itemName } : {}),
     });
   }
   return records;

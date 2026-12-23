@@ -12,17 +12,23 @@ import { getMessage, listMessages } from "../repositories/messages.js";
 import {
   batchGetTotals,
   queryDimensions,
+  queryFunnelDays,
+  queryFunnelItemDays,
   queryGoalEventDays,
   queryGoalItemDays,
   queryHourly,
   queryPageDays,
+  type FunnelDayRecord,
+  type FunnelItemDayRecord,
   type GoalEventDayRecord,
   type GoalItemDayRecord,
 } from "../repositories/stats.js";
 import type { Channel } from "../types/channel.js";
+import type { Funnel } from "../types/funnel.js";
 import type { Goal } from "../types/goal.js";
 import type { Link } from "../types/link.js";
 import type { Message } from "../types/message.js";
+import { listGoalFunnels } from "./funnels.js";
 import type {
   BreakdownItem,
   ChannelComparisonRow,
@@ -33,6 +39,8 @@ import type {
   GoalComparisonRow,
   GoalEventItemRow,
   GoalEventRow,
+  GoalFunnelItemStats,
+  GoalFunnelStats,
   GoalMessageRow,
   GoalSessions,
   GoalStatsResponse,
@@ -478,6 +486,97 @@ function buildGoalEvents(
     );
 }
 
+function buildFunnelStats(
+  funnel: Funnel,
+  days: FunnelDayRecord[],
+  itemDays: FunnelItemDayRecord[],
+): GoalFunnelStats {
+  const counts = funnel.steps.map((_, index) =>
+    days.reduce((sum, rec) => sum + (rec.steps[index] ?? 0), 0),
+  );
+  const completed = counts[counts.length - 1] ?? 0;
+
+  type ItemAcc = {
+    id?: string;
+    type?: string;
+    name?: string;
+    nameDay: string;
+    count: number;
+  };
+  const byHash = new Map<string, ItemAcc>();
+  for (const rec of itemDays) {
+    const row = byHash.get(rec.hash) ?? { nameDay: "", count: 0 };
+    row.count += rec.count;
+    if (!row.id && rec.itemId) row.id = rec.itemId;
+    if (!row.type && rec.itemType) row.type = rec.itemType;
+    if (rec.itemName && rec.day >= row.nameDay) {
+      row.name = rec.itemName;
+      row.nameDay = rec.day;
+    }
+    byHash.set(rec.hash, row);
+  }
+
+  const merged = Array.from(byHash.values());
+  const withItem = merged.reduce((sum, item) => sum + item.count, 0);
+  const items = merged
+    .map(
+      (item): GoalFunnelItemStats => ({
+        ...(item.id ? { id: item.id } : {}),
+        ...(item.type ? { type: item.type } : {}),
+        ...(item.name ? { name: item.name } : {}),
+        count: item.count,
+      }),
+    )
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        (a.name ?? a.id ?? "").localeCompare(b.name ?? b.id ?? ""),
+    )
+    .slice(0, GOAL_STATS_LIMIT);
+
+  return {
+    id: funnel.id,
+    version: funnel.version,
+    steps: funnel.steps.map((name, index) => ({
+      name,
+      count: counts[index] ?? 0,
+    })),
+    completed,
+    completedWithoutItem: Math.max(0, completed - withItem),
+    items,
+  };
+}
+
+async function loadGoalFunnelStats(
+  tenantId: string,
+  goalId: string,
+  from: string,
+  to: string,
+): Promise<GoalFunnelStats[] | null> {
+  try {
+    const funnels = await listGoalFunnels(tenantId, goalId);
+    return await Promise.all(
+      funnels.map(async (funnel) => {
+        const [days, itemDays] = await Promise.all([
+          queryFunnelDays(tenantId, goalId, funnel.id, funnel.version, from, to),
+          queryFunnelItemDays(
+            tenantId,
+            goalId,
+            funnel.id,
+            funnel.version,
+            from,
+            to,
+          ),
+        ]);
+        return buildFunnelStats(funnel, days, itemDays);
+      }),
+    );
+  } catch (err) {
+    console.error("Error leyendo embudos del objetivo", err);
+    return null;
+  }
+}
+
 export async function getGoalStats(
   tenantId: string,
   goalId: string,
@@ -502,6 +601,7 @@ export async function getGoalStats(
     pageDays,
     eventDayLists,
     itemDayLists,
+    funnels,
   ] = await Promise.all([
       listMessages(tenantId),
       listChannels(tenantId),
@@ -524,6 +624,9 @@ export async function getGoalStats(
               queryGoalItemDays(tenantId, siteKey, from, to),
             ),
           )
+        : Promise.resolve([]),
+      isApp
+        ? loadGoalFunnelStats(tenantId, goalId, from, to)
         : Promise.resolve([]),
     ]);
 
@@ -580,6 +683,7 @@ export async function getGoalStats(
     events: isApp
       ? buildGoalEvents(eventDayLists.flat(), itemDayLists.flat())
       : [],
+    funnels,
   };
 }
 

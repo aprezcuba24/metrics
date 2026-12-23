@@ -148,8 +148,8 @@ flowchart LR
 - [x] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard. [`05-reporte.md`](05-reporte.md).
 - [x] **6. Definir embudos.** Plantilla de venta como ejemplo, API y varios embudos editables por objetivo. [`06-definir-embudos.md`](06-definir-embudos.md).
 - [x] **7. Calcular embudos.** Avance por visitante, pasos y elemento de origen. Los eventos fuera de un embudo siguen contando. [`07-calcular-embudos.md`](07-calcular-embudos.md).
-- [ ] **8. Ver embudos.** Pasos, abandono y, cuando el recorrido trae elemento, cuál inició cada recorrido completado.
+- [x] **8. Ver embudos.** Pasos, abandono y, cuando el recorrido trae elemento, cuál inició cada recorrido completado. [`08-ver-embudos.md`](08-ver-embudos.md).
 
 ## Siguiente paso
 
-Abrir el **punto 8** con un plan corto en `docs/objetivos/08-ver-embudos.md`.
+No queda ningún punto pendiente de esta historia.

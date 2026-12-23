@@ -99,6 +99,27 @@ export interface GoalEventRow {
   items: GoalEventItemRow[];
 }
 
+export interface GoalFunnelStepStats {
+  name: string;
+  count: number;
+}
+
+export interface GoalFunnelItemStats {
+  id?: string;
+  type?: string;
+  name?: string;
+  count: number;
+}
+
+export interface GoalFunnelStats {
+  id: string;
+  version: number;
+  steps: GoalFunnelStepStats[];
+  completed: number;
+  completedWithoutItem: number;
+  items: GoalFunnelItemStats[];
+}
+
 export interface GoalStatsResponse {
   goal: {
     id: string;
@@ -114,6 +135,7 @@ export interface GoalStatsResponse {
   messages: GoalMessageRow[];
   channels: GoalChannelRow[];
   events: GoalEventRow[];
+  funnels: GoalFunnelStats[] | null;
 }
 
 export interface KpiSummary extends CounterTotals {

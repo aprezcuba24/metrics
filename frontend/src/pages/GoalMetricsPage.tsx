@@ -81,7 +81,10 @@ export function GoalMetricsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void reload()}
+              onClick={() => {
+                void reload();
+                if (isApp) void funnels.reload();
+              }}
               disabled={loading}
             >
               <RefreshCw className="mr-1.5 size-4" />
@@ -127,10 +130,19 @@ export function GoalMetricsPage() {
               <GoalFunnelsCard
                 funnels={funnels.items}
                 events={data.events}
+                results={data.funnels}
                 loading={funnels.loading}
                 error={funnels.error}
-                onCreate={funnels.create}
-                onUpdate={funnels.update}
+                onCreate={async (input) => {
+                  const created = await funnels.create(input);
+                  void reload();
+                  return created;
+                }}
+                onUpdate={async (funnelId, input) => {
+                  const updated = await funnels.update(funnelId, input);
+                  void reload();
+                  return updated;
+                }}
               />
             )}
             <GoalTrafficTables

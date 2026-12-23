@@ -100,6 +100,7 @@ describe("routes/stats", () => {
       messages: [],
       channels: [],
       events: [],
+      funnels: [],
     });
 
     const res = await app.request("/v1/stats/goals/g-1");

@@ -23,16 +23,30 @@ import type {
   FunnelUpdateInput,
 } from "@/types/funnel";
 import { MAX_FUNNELS_PER_GOAL } from "@/types/funnel";
-import type { GoalEventRow } from "@/types/stats";
+import type { GoalEventRow, GoalFunnelStats } from "@/types/stats";
 import { FunnelForm } from "./FunnelForm";
+import { FunnelResults } from "./FunnelResults";
 
 interface GoalFunnelsCardProps {
   funnels: Funnel[];
   events: GoalEventRow[];
+  results: GoalFunnelStats[] | null;
   loading: boolean;
   error: string | null;
   onCreate: (input: FunnelCreateInput) => Promise<unknown>;
   onUpdate: (funnelId: string, input: FunnelUpdateInput) => Promise<unknown>;
+}
+
+function resultFor(
+  results: GoalFunnelStats[] | null,
+  funnel: Funnel,
+): GoalFunnelStats | null | undefined {
+  if (results === null) return undefined;
+  return (
+    results.find(
+      (item) => item.id === funnel.id && item.version === funnel.version,
+    ) ?? null
+  );
 }
 
 function eventNames(events: GoalEventRow[]): string[] {
@@ -42,6 +56,7 @@ function eventNames(events: GoalEventRow[]): string[] {
 export function GoalFunnelsCard({
   funnels,
   events,
+  results,
   loading,
   error,
   onCreate,
@@ -102,9 +117,12 @@ export function GoalFunnelsCard({
       <CardHeader>
         <CardTitle className="text-base">Embudos</CardTitle>
         <CardDescription>
-          Secuencias de eventos de este objetivo. Los resultados se mostrarán
-          cuando estén calculados. Un evento cuenta aunque no forme parte de
-          ningún embudo.
+          Secuencias de eventos de este objetivo. Cada paso cuenta recorridos
+          que empezaron en el periodo, no personas: al vencer el plazo, alguien
+          puede empezar otro. Un recorrido entra en el día en que empezó, y los
+          recientes aún pueden avanzar mientras no venza su plazo. Las cifras
+          son de la versión actual; al cambiar pasos o plazo empiezan en cero.
+          Un evento cuenta aunque no forme parte de ningún embudo.
         </CardDescription>
         <CardAction>
           <Button
@@ -118,6 +136,12 @@ export function GoalFunnelsCard({
       </CardHeader>
       <CardContent className="space-y-3">
         <FormError message={error ?? actionError} />
+        {results === null && (
+          <p className="text-sm text-muted-foreground">
+            No se pudieron cargar los resultados de los embudos. El resto del
+            reporte sigue visible.
+          </p>
+        )}
         {loading && funnels.length === 0 ? (
           <Skeleton className="h-24" />
         ) : (
@@ -163,6 +187,12 @@ export function GoalFunnelsCard({
                     </Button>
                   </div>
                 </div>
+                {results !== null && (
+                  <FunnelResults
+                    stats={resultFor(results, funnel) ?? null}
+                    firstStep={funnel.steps[0] ?? ""}
+                  />
+                )}
               </li>
             ))}
           </ul>

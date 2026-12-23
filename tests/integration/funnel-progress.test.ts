@@ -9,14 +9,13 @@ import {
   goalEventDaySk,
   goalEventSk,
   goalFunnelStatsPk,
-  goalSk,
   itemHash,
   journeySk,
   siteStatsPk,
-  tenantPk,
   visitorEventsPk,
 } from "../../backend/src/lib/keys.js";
 
+const API_URL = process.env.API_URL ?? "http://localhost:3000";
 const DYNAMODB_ENDPOINT =
   process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";
 const TABLE_NAME = process.env.TABLE_NAME ?? "metrics-local";
@@ -24,23 +23,33 @@ const TABLE_NAME = process.env.TABLE_NAME ?? "metrics-local";
 process.env.DYNAMODB_ENDPOINT = DYNAMODB_ENDPOINT;
 process.env.TABLE_NAME = TABLE_NAME;
 
-function goalItem(input: {
-  tenantId: string;
-  id: string;
-  url: string;
-}) {
-  const now = "2026-12-01T00:00:00.000Z";
-  return {
-    PK: tenantPk(input.tenantId),
-    SK: goalSk(input.id),
-    id: input.id,
-    tenantId: input.tenantId,
-    name: "Tienda",
-    type: "app",
-    url: input.url,
-    createdAt: now,
-    updatedAt: now,
-  };
+async function login(
+  email: string,
+): Promise<{ token: string; tenantId: string }> {
+  const res = await fetch(`${API_URL}/local/auth`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { idToken: string; tenantId: string };
+  return { token: body.idToken, tenantId: body.tenantId };
+}
+
+async function api<T>(
+  token: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ status: number; body: T }> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+      ...init.headers,
+    },
+  });
+  return { status: res.status, body: (await res.json()) as T };
 }
 
 function streamOf(items: Record<string, unknown>[]): DynamoDBStreamEvent {
@@ -57,65 +66,66 @@ function streamOf(items: Record<string, unknown>[]): DynamoDBStreamEvent {
 }
 
 describe("Integración: avance de embudos", () => {
-  it("cuenta el recorrido de venta, no duplica y aísla tenants", async () => {
+  it("cuenta el recorrido de venta, lo lee en el reporte y aísla tenants", async () => {
     const { handler } = await import("../../backend/src/handlers/aggregate.js");
     const doc = createDocClient(DYNAMODB_ENDPOINT);
     const suffix = Date.now().toString(36);
-    const tenantA = `fp-a-${suffix}`;
-    const tenantB = `fp-b-${suffix}`;
-    const goalId = `g-${suffix}`;
+    const tenantA = await login(`fp-a-${suffix}@ejemplo.com`);
+    const tenantB = await login(`fp-b-${suffix}@ejemplo.com`);
+    const goalA = await api<{ id: string }>(tenantA.token, "/v1/goals", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Tienda",
+        type: "app",
+        url: `https://tienda-${suffix}.example`,
+      }),
+    });
+    const goalB = await api<{ id: string }>(tenantB.token, "/v1/goals", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Otra",
+        type: "app",
+        url: `https://otra-${suffix}.example`,
+      }),
+    });
+    expect(goalA.status).toBe(201);
+    expect(goalB.status).toBe(201);
+
+    const goalId = goalA.body.id;
     const visitorId = "vis-sale-1";
     const siteKey = `goal:${goalId}`;
-    const day = "2026-12-11";
+    const started = new Date();
+    const day = started.toISOString().slice(0, 10);
+    const at = (minutes: number) =>
+      new Date(started.getTime() + minutes * 60_000).toISOString();
     const rice = { id: "arroz-1kg", type: "product", name: "Arroz 1 kg" };
     const hash = itemHash("product", "arroz-1kg");
 
-    await doc.send(
-      new PutCommand({
-        TableName: TABLE_NAME,
-        Item: goalItem({
-          tenantId: tenantA,
-          id: goalId,
-          url: `https://tienda-${suffix}.example`,
-        }),
-      }),
-    );
-    await doc.send(
-      new PutCommand({
-        TableName: TABLE_NAME,
-        Item: goalItem({
-          tenantId: tenantB,
-          id: goalId,
-          url: `https://otra-${suffix}.example`,
-        }),
-      }),
-    );
-
     const steps = [
-      { id: "e-view", name: "view_item", type: "event", ts: `${day}T10:00:00.000Z` },
-      { id: "e-cart", name: "add_to_cart", type: "event", ts: `${day}T10:05:00.000Z` },
+      { id: "e-view", name: "view_item", type: "event", ts: at(0) },
+      { id: "e-cart", name: "add_to_cart", type: "event", ts: at(5) },
       {
         id: "e-checkout",
         name: "begin_checkout",
         type: "event",
-        ts: `${day}T10:10:00.000Z`,
+        ts: at(10),
       },
       {
         id: "e-buy",
         name: "purchase",
         type: "conversion",
-        ts: `${day}T10:20:00.000Z`,
+        ts: at(20),
         value: 24.5,
       },
-      { id: "e-share", name: "share", type: "event", ts: `${day}T10:25:00.000Z` },
+      { id: "e-share", name: "share", type: "event", ts: at(25) },
     ];
 
     const events = steps.map((step) => ({
-      PK: visitorEventsPk(tenantA, visitorId),
+      PK: visitorEventsPk(tenantA.tenantId, visitorId),
       SK: goalEventSk(step.ts, step.id),
       id: step.id,
       type: step.type,
-      tenantId: tenantA,
+      tenantId: tenantA.tenantId,
       visitorId,
       siteKey,
       name: step.name,
@@ -136,7 +146,7 @@ describe("Integración: avance de embudos", () => {
       new GetCommand({
         TableName: TABLE_NAME,
         Key: {
-          PK: visitorEventsPk(tenantA, visitorId),
+          PK: visitorEventsPk(tenantA.tenantId, visitorId),
           SK: journeySk(goalId, "sale", 1),
         },
       }),
@@ -152,7 +162,7 @@ describe("Integración: avance de embudos", () => {
       new GetCommand({
         TableName: TABLE_NAME,
         Key: {
-          PK: goalFunnelStatsPk(tenantA, goalId),
+          PK: goalFunnelStatsPk(tenantA.tenantId, goalId),
           SK: funnelDaySk("sale", 1, day),
         },
       }),
@@ -168,7 +178,7 @@ describe("Integración: avance de embudos", () => {
       new GetCommand({
         TableName: TABLE_NAME,
         Key: {
-          PK: goalFunnelStatsPk(tenantA, goalId),
+          PK: goalFunnelStatsPk(tenantA.tenantId, goalId),
           SK: funnelItemDaySk("sale", 1, day, hash),
         },
       }),
@@ -183,18 +193,68 @@ describe("Integración: avance de embudos", () => {
       new GetCommand({
         TableName: TABLE_NAME,
         Key: {
-          PK: siteStatsPk(tenantA, siteKey),
+          PK: siteStatsPk(tenantA.tenantId, siteKey),
           SK: goalEventDaySk(day, "event", "share"),
         },
       }),
     );
     expect(shareCounter.Item).toMatchObject({ count: 1, name: "share" });
 
+    const report = await api<{
+      funnels: Array<{
+        id: string;
+        version: number;
+        steps: Array<{ name: string; count: number }>;
+        completed: number;
+        completedWithoutItem: number;
+        items: Array<{ id?: string; name?: string; count: number }>;
+      }> | null;
+      events: Array<{ name: string; count: number }>;
+    }>(tenantA.token, `/v1/stats/goals/${goalId}?days=7`);
+    expect(report.status).toBe(200);
+    expect(report.body.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "share", count: 1 }),
+      ]),
+    );
+    expect(report.body.funnels).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "sale",
+          version: 1,
+          completed: 1,
+          completedWithoutItem: 0,
+          steps: [
+            { name: "view_item", count: 1 },
+            { name: "add_to_cart", count: 1 },
+            { name: "begin_checkout", count: 1 },
+            { name: "purchase", count: 1 },
+          ],
+          items: [
+            expect.objectContaining({
+              id: "arroz-1kg",
+              name: "Arroz 1 kg",
+              count: 1,
+            }),
+          ],
+        }),
+      ]),
+    );
+
+    const otherReport = await api<{
+      funnels: Array<{ id: string; completed: number }> | null;
+    }>(tenantB.token, `/v1/stats/goals/${goalB.body.id}?days=7`);
+    expect(otherReport.status).toBe(200);
+    expect(otherReport.body.funnels?.[0]).toMatchObject({
+      id: "sale",
+      completed: 0,
+    });
+
     const otherTenant = await doc.send(
       new GetCommand({
         TableName: TABLE_NAME,
         Key: {
-          PK: goalFunnelStatsPk(tenantB, goalId),
+          PK: goalFunnelStatsPk(tenantB.tenantId, goalB.body.id),
           SK: funnelDaySk("sale", 1, day),
         },
       }),

@@ -45,6 +45,7 @@ function goalStats(
     messages: [],
     channels: [],
     events: [],
+    funnels: [],
     ...rest,
   };
 }

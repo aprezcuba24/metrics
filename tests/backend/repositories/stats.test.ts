@@ -1,7 +1,10 @@
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  funnelDaySk,
+  funnelItemDaySk,
   goalEventDaySk,
+  goalFunnelStatsPk,
   goalItemDaySk,
   itemHash,
   siteStatsPk,
@@ -10,6 +13,8 @@ import {
 import {
   applyGoalEvent,
   getFunnelJourney,
+  queryFunnelDays,
+  queryFunnelItemDays,
   queryGoalEventDays,
   queryGoalItemDays,
   queryHourly,
@@ -310,6 +315,96 @@ describe("consultas del reporte por objetivo", () => {
         ":pk": siteStatsPk("t1", "goal:g-1"),
         ":from": "STATS#ID#2026-12-09#",
         ":to": "STATS#ID#2026-12-15#\uffff",
+      },
+    });
+  });
+
+  it("queryFunnelDays y queryFunnelItemDays usan la versión y paginan", async () => {
+    const hash = itemHash("product", "arroz-1kg");
+    mockSend
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: funnelDaySk("sale", 2, "2026-12-09"),
+            day: "2026-12-09",
+            s0: 4,
+            s1: 2,
+            s3: 1,
+          },
+        ],
+        LastEvaluatedKey: { PK: "p", SK: "s" },
+      })
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: funnelDaySk("sale", 2, "2026-12-10"),
+            day: "2026-12-10",
+            s0: 1,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        Items: [
+          {
+            SK: funnelItemDaySk("sale", 2, "2026-12-09", hash),
+            day: "2026-12-09",
+            count: 1,
+            itemId: "arroz-1kg",
+            itemType: "product",
+            itemName: "Arroz 1 kg",
+          },
+        ],
+      });
+
+    const days = await queryFunnelDays(
+      "t1",
+      "g-1",
+      "sale",
+      2,
+      "2026-12-09",
+      "2026-12-15",
+    );
+    const items = await queryFunnelItemDays(
+      "t1",
+      "g-1",
+      "sale",
+      2,
+      "2026-12-09",
+      "2026-12-15",
+    );
+
+    expect(days).toEqual([
+      { day: "2026-12-09", steps: [4, 2, 0, 1, 0, 0, 0, 0] },
+      { day: "2026-12-10", steps: [1, 0, 0, 0, 0, 0, 0, 0] },
+    ]);
+    expect(items).toEqual([
+      {
+        day: "2026-12-09",
+        hash,
+        count: 1,
+        itemId: "arroz-1kg",
+        itemType: "product",
+        itemName: "Arroz 1 kg",
+      },
+    ]);
+    expect(mockSend).toHaveBeenCalledTimes(3);
+    expect(commandInput(mockSend.mock.calls[0]![0])).toMatchObject({
+      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+      ExpressionAttributeValues: {
+        ":pk": goalFunnelStatsPk("t1", "g-1"),
+        ":from": "STATS#FD#sale#2#2026-12-09",
+        ":to": "STATS#FD#sale#2#2026-12-15\uffff",
+      },
+    });
+    expect(commandInput(mockSend.mock.calls[1]![0]).ExclusiveStartKey).toEqual({
+      PK: "p",
+      SK: "s",
+    });
+    expect(commandInput(mockSend.mock.calls[2]![0])).toMatchObject({
+      ExpressionAttributeValues: {
+        ":pk": goalFunnelStatsPk("t1", "g-1"),
+        ":from": "STATS#FI#sale#2#2026-12-09#",
+        ":to": "STATS#FI#sale#2#2026-12-15#\uffff",
       },
     });
   });

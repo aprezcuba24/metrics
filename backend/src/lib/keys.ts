@@ -163,7 +163,11 @@ export function funnelDaySk(
   version: number,
   day: string,
 ): string {
-  return `${STATS_FUNNEL_DAY_PREFIX}${funnelId}#${version}#${day}`;
+  return `${funnelDayPrefix(funnelId, version)}${day}`;
+}
+
+export function funnelDayPrefix(funnelId: string, version: number): string {
+  return `${STATS_FUNNEL_DAY_PREFIX}${funnelId}#${version}#`;
 }
 
 export function funnelItemDaySk(
@@ -172,7 +176,11 @@ export function funnelItemDaySk(
   day: string,
   itemHash: string,
 ): string {
-  return `${STATS_FUNNEL_ITEM_PREFIX}${funnelId}#${version}#${day}#${itemHash}`;
+  return `${funnelItemDayPrefix(funnelId, version)}${day}#${itemHash}`;
+}
+
+export function funnelItemDayPrefix(funnelId: string, version: number): string {
+  return `${STATS_FUNNEL_ITEM_PREFIX}${funnelId}#${version}#`;
 }
 
 export function goalEventDaySk(

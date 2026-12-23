@@ -16,7 +16,10 @@ import * as goalsApi from "../../../frontend/src/services/api/goals";
 import * as statsApi from "../../../frontend/src/services/api/stats";
 import type { Funnel } from "../../../frontend/src/types/funnel";
 import type { Goal } from "../../../frontend/src/types/goal";
-import type { GoalStatsResponse } from "../../../frontend/src/types/stats";
+import type {
+  GoalFunnelStats,
+  GoalStatsResponse,
+} from "../../../frontend/src/types/stats";
 
 vi.mock("../../../frontend/src/services/api/stats", () => ({
   getGoalStats: vi.fn(),
@@ -45,6 +48,25 @@ function saleFunnel(overrides: Partial<Funnel> = {}): Funnel {
 }
 
 afterEach(cleanup);
+
+function saleResults(
+  overrides: Partial<GoalFunnelStats> = {},
+): GoalFunnelStats {
+  return {
+    id: "sale",
+    version: 1,
+    steps: [
+      { name: "view_item", count: 10 },
+      { name: "add_to_cart", count: 6 },
+      { name: "begin_checkout", count: 4 },
+      { name: "purchase", count: 3 },
+    ],
+    completed: 3,
+    completedWithoutItem: 1,
+    items: [{ id: "arroz-1kg", type: "product", name: "Arroz 1 kg", count: 2 }],
+    ...overrides,
+  };
+}
 
 function appStats(
   overrides: Partial<GoalStatsResponse> = {},
@@ -118,6 +140,7 @@ function appStats(
         items: [],
       },
     ],
+    funnels: [saleResults()],
     ...overrides,
   };
 }
@@ -157,6 +180,7 @@ function groupStats(): GoalStatsResponse {
       },
     ],
     events: [],
+    funnels: [],
   };
 }
 
@@ -192,6 +216,14 @@ describe("GoalMetricsPage", () => {
     expect(
       screen.getByText("view_item → add_to_cart → begin_checkout → purchase"),
     ).toBeTruthy();
+    expect(screen.getByText("10 (100 %)")).toBeTruthy();
+    expect(screen.getByText(/6 \(60 %\) · se perdieron 4/)).toBeTruthy();
+    expect(screen.getByText(/3 \(30 %\) · se perdieron 1/)).toBeTruthy();
+    expect(
+      screen.getByText("Elemento que inició los recorridos completados"),
+    ).toBeTruthy();
+    expect(screen.getByText("Arroz 1 kg")).toBeTruthy();
+    expect(screen.getByText("Sin elemento")).toBeTruthy();
     expect(screen.getByText("Lanzamiento").closest("a")?.getAttribute("href")).toBe(
       "/metrics/messages/m1",
     );
@@ -344,6 +376,84 @@ describe("GoalMetricsPage", () => {
         "sale",
         expect.objectContaining({ active: false }),
       ),
+    );
+    await waitFor(() =>
+      expect(statsApi.getGoalStats.mock.calls.length).toBeGreaterThan(1),
+    );
+  });
+
+  it("un embudo sin recorridos nombra el primer paso, y uno inactivo sigue mostrando cifras", async () => {
+    vi.mocked(funnelsApi.listGoalFunnels).mockResolvedValue([
+      saleFunnel(),
+      saleFunnel({
+        id: "share-view",
+        name: "Compartir",
+        steps: ["share", "view_item"],
+        active: false,
+      }),
+    ]);
+    vi.mocked(statsApi.getGoalStats).mockResolvedValue(
+      appStats({
+        funnels: [
+          saleResults({
+            steps: [
+              { name: "view_item", count: 0 },
+              { name: "add_to_cart", count: 0 },
+              { name: "begin_checkout", count: 0 },
+              { name: "purchase", count: 0 },
+            ],
+            completed: 0,
+            completedWithoutItem: 0,
+            items: [],
+          }),
+          {
+            id: "share-view",
+            version: 1,
+            steps: [
+              { name: "share", count: 4 },
+              { name: "view_item", count: 1 },
+            ],
+            completed: 1,
+            completedWithoutItem: 1,
+            items: [],
+          },
+        ],
+      }),
+    );
+    renderGoalPage("g-app");
+    await waitFor(() => expect(screen.getByText("Compartir")).toBeTruthy());
+    expect(
+      screen.getByText(
+        "Aún no hay recorridos que empiecen por view_item en este periodo.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Inactivo")).toBeTruthy();
+    expect(screen.getByText("4 (100 %)")).toBeTruthy();
+    expect(screen.getByText(/1 \(25 %\) · se perdieron 3/)).toBeTruthy();
+    expect(
+      screen.queryByText("Elemento que inició los recorridos completados"),
+    ).toBeNull();
+  });
+
+  it("si fallan las cifras de embudos, la definición sigue visible", async () => {
+    vi.mocked(statsApi.getGoalStats).mockResolvedValue(
+      appStats({ funnels: null }),
+    );
+    renderGoalPage("g-app");
+    await waitFor(() => expect(screen.getByText("Venta")).toBeTruthy());
+    expect(
+      screen.getByText(/No se pudieron cargar los resultados de los embudos/),
+    ).toBeTruthy();
+    expect(screen.getByText("Eventos")).toBeTruthy();
+  });
+
+  it("Actualizar vuelve a pedir las definiciones", async () => {
+    vi.mocked(statsApi.getGoalStats).mockResolvedValue(appStats());
+    renderGoalPage("g-app");
+    await waitFor(() => expect(screen.getByText("Venta")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+    await waitFor(() =>
+      expect(funnelsApi.listGoalFunnels.mock.calls.length).toBeGreaterThan(1),
     );
   });
 
