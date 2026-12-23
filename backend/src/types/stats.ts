@@ -40,6 +40,7 @@ export interface AggregatableGoalEvent {
   method?: string;
   orderId?: string;
   ts: string;
+  expiresAt?: number;
 }
 
 export interface GoalDayItem {
@@ -60,6 +61,34 @@ export interface GoalDayIncrement {
   count: number;
   value: number;
   item?: GoalDayItem;
+}
+
+/** Recorrido de un visitante en una versión de embudo. */
+export interface FunnelJourney {
+  goalId: string;
+  funnelId: string;
+  version: number;
+  startedAt: string;
+  startedDay: string;
+  reachedStep: number;
+  revision: number;
+  originItem?: GoalDayItem;
+}
+
+/** Escritura de avance que entra en la misma transacción que el evento. */
+export interface FunnelProgressWrite {
+  goalId: string;
+  funnelId: string;
+  version: number;
+  day: string;
+  /** null si el recorrido todavía no existe. */
+  expectedRevision: number | null;
+  journey: FunnelJourney;
+  /** Índices de paso que suman 1 en el día de inicio. */
+  stepIndexes: number[];
+  completedItem?: GoalDayItem;
+  visitorId: string;
+  expiresAt: number;
 }
 
 export interface AggregatableEvent {

@@ -6,14 +6,20 @@ import {
   META_SK,
   ORDER_PREFIX,
   STATS_EVENT_DAY_PREFIX,
+  STATS_FUNNEL_DAY_PREFIX,
+  STATS_FUNNEL_ITEM_PREFIX,
   STATS_ITEM_DAY_PREFIX,
   VISITOR_PREFIX,
+  funnelDaySk,
   funnelGoalPrefix,
+  funnelItemDaySk,
   funnelSk,
   goalEventDaySk,
   goalEventSk,
+  goalFunnelStatsPk,
   goalItemDaySk,
   itemHash,
+  journeySk,
   orderPk,
   pageDaySk,
   siteStatsPk,
@@ -84,4 +90,18 @@ describe("claves de contadores de objetivo", () => {
     expect(itemHash("", "Arroz 1 kg")).not.toBe(itemHash("product", "Arroz 1 kg"));
   });
 });
+
+describe("claves de avance de embudo", () => {
+  it("guarda el recorrido por objetivo, embudo y versión", () => {
+    expect(journeySk("g-1", "sale", 2)).toBe("JOURNEY#g-1#sale#2");
+    expect(goalFunnelStatsPk("t-1", "g-1")).toBe("TENANT#t-1#GOAL#g-1");
+    expect(funnelDaySk("sale", 1, "2026-12-09")).toBe(
+      `${STATS_FUNNEL_DAY_PREFIX}sale#1#2026-12-09`,
+    );
+    expect(funnelItemDaySk("sale", 1, "2026-12-09", "abc")).toBe(
+      `${STATS_FUNNEL_ITEM_PREFIX}sale#1#2026-12-09#abc`,
+    );
+  });
+});
+
 

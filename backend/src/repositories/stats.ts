@@ -1,6 +1,7 @@
 import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import {
   BatchGetCommand,
+  GetCommand,
   QueryCommand,
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
@@ -10,8 +11,12 @@ import {
   STATS_EVENT_DAY_PREFIX,
   STATS_ITEM_DAY_PREFIX,
   STATS_PAGE_DAY_PREFIX,
+  funnelDaySk,
+  funnelItemDaySk,
   goalEventDaySk,
+  goalFunnelStatsPk,
   goalItemDaySk,
+  journeySk,
   linkEventsPk,
   pageDaySk,
   pagesStatsPk,
@@ -24,7 +29,10 @@ import {
 import { UNKNOWN_SITE_KEY } from "../lib/site.js";
 import type {
   DimensionRecord,
+  FunnelJourney,
+  FunnelProgressWrite,
   GoalDayIncrement,
+  GoalDayItem,
   HourlyBucket,
   LinkTotalRecord,
   PageDayIncrement,
@@ -435,7 +443,10 @@ export async function applyPageEntry(
   }
 }
 
-export type ApplyGoalEventResult = "applied" | "already_aggregated";
+export type ApplyGoalEventResult =
+  | "applied"
+  | "already_aggregated"
+  | "journey_conflict";
 
 const GOAL_EVENT_CONFLICT_ATTEMPTS = 4;
 
@@ -506,9 +517,207 @@ function goalCounterUpdate(input: {
   };
 }
 
+function toOriginItem(item: Record<string, unknown>): GoalDayItem | undefined {
+  if (typeof item.originHash !== "string" || item.originHash.length === 0) {
+    return undefined;
+  }
+  return {
+    hash: item.originHash,
+    ...(typeof item.originId === "string" ? { id: item.originId } : {}),
+    ...(typeof item.originType === "string" ? { type: item.originType } : {}),
+    ...(typeof item.originName === "string" ? { name: item.originName } : {}),
+  };
+}
+
+function toFunnelJourney(item: Record<string, unknown>): FunnelJourney | null {
+  if (
+    typeof item.goalId !== "string" ||
+    typeof item.funnelId !== "string" ||
+    typeof item.version !== "number" ||
+    typeof item.startedAt !== "string" ||
+    typeof item.startedDay !== "string" ||
+    typeof item.reachedStep !== "number" ||
+    typeof item.revision !== "number"
+  ) {
+    return null;
+  }
+  const originItem = toOriginItem(item);
+  return {
+    goalId: item.goalId,
+    funnelId: item.funnelId,
+    version: item.version,
+    startedAt: item.startedAt,
+    startedDay: item.startedDay,
+    reachedStep: item.reachedStep,
+    revision: item.revision,
+    ...(originItem ? { originItem } : {}),
+  };
+}
+
+export async function getFunnelJourney(
+  visitorPk: string,
+  goalId: string,
+  funnelId: string,
+  version: number,
+): Promise<FunnelJourney | null> {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: getTableName(),
+      Key: { PK: visitorPk, SK: journeySk(goalId, funnelId, version) },
+      ConsistentRead: true,
+    }),
+  );
+  return result.Item ? toFunnelJourney(result.Item as Record<string, unknown>) : null;
+}
+
+function journeyPut(
+  tableName: string,
+  visitorPk: string,
+  tenantId: string,
+  write: FunnelProgressWrite,
+) {
+  const origin = write.journey.originItem;
+  return {
+    Put: {
+      TableName: tableName,
+      Item: {
+        PK: visitorPk,
+        SK: journeySk(write.goalId, write.funnelId, write.version),
+        tenantId,
+        visitorId: write.visitorId,
+        goalId: write.goalId,
+        funnelId: write.funnelId,
+        version: write.version,
+        startedAt: write.journey.startedAt,
+        startedDay: write.journey.startedDay,
+        reachedStep: write.journey.reachedStep,
+        revision: write.journey.revision,
+        expiresAt: write.expiresAt,
+        ...(origin
+          ? {
+              originHash: origin.hash,
+              ...(origin.id ? { originId: origin.id } : {}),
+              ...(origin.type ? { originType: origin.type } : {}),
+              ...(origin.name ? { originName: origin.name } : {}),
+            }
+          : {}),
+      },
+      ConditionExpression:
+        write.expectedRevision === null
+          ? "attribute_not_exists(PK)"
+          : "revision = :expectedRevision",
+      ...(write.expectedRevision === null
+        ? {}
+        : {
+            ExpressionAttributeValues: {
+              ":expectedRevision": write.expectedRevision,
+            },
+          }),
+    },
+  };
+}
+
+function funnelDayUpdate(
+  tableName: string,
+  tenantId: string,
+  write: FunnelProgressWrite,
+) {
+  const names: Record<string, string> = { "#day": "day" };
+  const values: Record<string, unknown> = {
+    ":tenantId": tenantId,
+    ":goalId": write.goalId,
+    ":funnelId": write.funnelId,
+    ":version": write.version,
+    ":day": write.day,
+    ":one": 1,
+  };
+  const addParts = write.stepIndexes.map((index) => {
+    const attr = `s${index}`;
+    names[`#${attr}`] = attr;
+    return `#${attr} :one`;
+  });
+  return {
+    Update: {
+      TableName: tableName,
+      Key: {
+        PK: goalFunnelStatsPk(tenantId, write.goalId),
+        SK: funnelDaySk(write.funnelId, write.version, write.day),
+      },
+      UpdateExpression:
+        "SET tenantId = if_not_exists(tenantId, :tenantId), " +
+        "goalId = if_not_exists(goalId, :goalId), " +
+        "funnelId = if_not_exists(funnelId, :funnelId), " +
+        "version = if_not_exists(version, :version), " +
+        "#day = if_not_exists(#day, :day) " +
+        `ADD ${addParts.join(", ")}`,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    },
+  };
+}
+
+function funnelItemUpdate(
+  tableName: string,
+  tenantId: string,
+  write: FunnelProgressWrite,
+) {
+  const item = write.completedItem!;
+  const names: Record<string, string> = {
+    "#day": "day",
+    "#count": "count",
+  };
+  const values: Record<string, unknown> = {
+    ":tenantId": tenantId,
+    ":goalId": write.goalId,
+    ":funnelId": write.funnelId,
+    ":version": write.version,
+    ":day": write.day,
+    ":itemHash": item.hash,
+    ":one": 1,
+  };
+  const setParts = [
+    "tenantId = if_not_exists(tenantId, :tenantId)",
+    "goalId = if_not_exists(goalId, :goalId)",
+    "funnelId = if_not_exists(funnelId, :funnelId)",
+    "version = if_not_exists(version, :version)",
+    "#day = if_not_exists(#day, :day)",
+    "itemHash = if_not_exists(itemHash, :itemHash)",
+  ];
+  if (item.id) {
+    setParts.push("itemId = if_not_exists(itemId, :itemId)");
+    values[":itemId"] = item.id;
+  }
+  if (item.type) {
+    setParts.push("itemType = if_not_exists(itemType, :itemType)");
+    values[":itemType"] = item.type;
+  }
+  if (item.name) {
+    setParts.push("itemName = :itemName");
+    values[":itemName"] = item.name;
+  }
+  return {
+    Update: {
+      TableName: tableName,
+      Key: {
+        PK: goalFunnelStatsPk(tenantId, write.goalId),
+        SK: funnelItemDaySk(
+          write.funnelId,
+          write.version,
+          write.day,
+          item.hash,
+        ),
+      },
+      UpdateExpression: `SET ${setParts.join(", ")} ADD #count :one`,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    },
+  };
+}
+
 async function writeGoalEvent(
   inc: GoalDayIncrement,
   nowIso: string,
+  progress: FunnelProgressWrite[],
 ): Promise<ApplyGoalEventResult> {
   const tableName = getTableName();
   const pk = siteStatsPk(inc.tenantId, inc.siteKey);
@@ -545,17 +754,36 @@ async function writeGoalEvent(
     );
   }
 
+  const journeyIndexes: number[] = [];
+  for (const write of progress) {
+    journeyIndexes.push(transactItems.length);
+    transactItems.push(journeyPut(tableName, inc.eventPk, inc.tenantId, write));
+    if (write.stepIndexes.length > 0) {
+      transactItems.push(funnelDayUpdate(tableName, inc.tenantId, write));
+    }
+    if (write.completedItem) {
+      transactItems.push(funnelItemUpdate(tableName, inc.tenantId, write));
+    }
+  }
+
   try {
     await docClient.send(
       new TransactWriteCommand({ TransactItems: transactItems }),
     );
     return "applied";
   } catch (err) {
-    if (
-      err instanceof TransactionCanceledException &&
-      err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed"
-    ) {
-      return "already_aggregated";
+    if (err instanceof TransactionCanceledException) {
+      const reasons = err.CancellationReasons ?? [];
+      if (reasons[0]?.Code === "ConditionalCheckFailed") {
+        return "already_aggregated";
+      }
+      if (
+        journeyIndexes.some(
+          (index) => reasons[index]?.Code === "ConditionalCheckFailed",
+        )
+      ) {
+        return "journey_conflict";
+      }
     }
     throw err;
   }
@@ -564,10 +792,11 @@ async function writeGoalEvent(
 export async function applyGoalEvent(
   inc: GoalDayIncrement,
   nowIso: string,
+  progress: FunnelProgressWrite[] = [],
 ): Promise<ApplyGoalEventResult> {
   for (let attempt = 0; attempt < GOAL_EVENT_CONFLICT_ATTEMPTS; attempt++) {
     try {
-      return await writeGoalEvent(inc, nowIso);
+      return await writeGoalEvent(inc, nowIso, progress);
     } catch (err) {
       if (
         err instanceof TransactionCanceledException &&

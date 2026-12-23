@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as funnelsRepo from "../../../backend/src/repositories/funnels.js";
 import * as goalsRepo from "../../../backend/src/repositories/goals.js";
 import {
+  beginFunnelBatchCache,
   createGoalFunnel,
+  endFunnelBatchCache,
+  listActiveFunnelsForSite,
   listGoalFunnels,
   updateGoalFunnel,
 } from "../../../backend/src/services/funnels.js";
@@ -196,3 +199,66 @@ describe("funnels service", () => {
     ).rejects.toMatchObject({ statusCode: 409 });
   });
 });
+
+describe("listActiveFunnelsForSite", () => {
+  const otherApp: Goal = {
+    ...appGoal,
+    id: "g-other",
+    name: "Otra tienda",
+    url: "https://tienda.example/otra",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    endFunnelBatchCache();
+    vi.mocked(goalsRepo.listGoals).mockResolvedValue([
+      appGoal,
+      otherApp,
+      groupGoal,
+    ]);
+    vi.mocked(funnelsRepo.listFunnels).mockResolvedValue([]);
+  });
+
+  it("incluye la plantilla virtual y omite embudos desactivados", async () => {
+    vi.mocked(funnelsRepo.listFunnels).mockImplementation(
+      async (_tenantId, goalId) =>
+        goalId === "g-app" ? [{ ...storedSale, active: false }] : [],
+    );
+
+    const byGoal = await listActiveFunnelsForSite("t-1", "goal:g-app");
+    expect(byGoal).toEqual([]);
+
+    const byOrigin = await listActiveFunnelsForSite(
+      "t-1",
+      "origin:https://tienda.example",
+    );
+    expect(byOrigin.map((funnel) => funnel.goalId)).toEqual(["g-other"]);
+    expect(byOrigin[0]).toMatchObject({ id: "sale", version: 1, active: true });
+  });
+
+  it("un origen compartido devuelve los embudos de ambos objetivos", async () => {
+    const funnels = await listActiveFunnelsForSite(
+      "t-1",
+      "origin:https://tienda.example",
+    );
+    expect(funnels.map((funnel) => funnel.goalId).sort()).toEqual([
+      "g-app",
+      "g-other",
+    ]);
+  });
+
+  it("sin sitio no busca embudos", async () => {
+    expect(await listActiveFunnelsForSite("t-1", "unknown")).toEqual([]);
+    expect(goalsRepo.listGoals).not.toHaveBeenCalled();
+  });
+
+  it("en un lote lee los objetivos una sola vez", async () => {
+    beginFunnelBatchCache();
+    await listActiveFunnelsForSite("t-1", "goal:g-app");
+    await listActiveFunnelsForSite("t-1", "goal:g-app");
+    endFunnelBatchCache();
+    expect(goalsRepo.listGoals).toHaveBeenCalledTimes(1);
+    expect(funnelsRepo.listFunnels).toHaveBeenCalledTimes(1);
+  });
+});
+

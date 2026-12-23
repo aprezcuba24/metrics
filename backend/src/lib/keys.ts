@@ -24,6 +24,9 @@ export const ORDER_PREFIX = "ORDER#";
 export const STATS_PAGE_DAY_PREFIX = "STATS#PD#";
 export const STATS_EVENT_DAY_PREFIX = "STATS#ED#";
 export const STATS_ITEM_DAY_PREFIX = "STATS#ID#";
+export const JOURNEY_PREFIX = "JOURNEY#";
+export const STATS_FUNNEL_DAY_PREFIX = "STATS#FD#";
+export const STATS_FUNNEL_ITEM_PREFIX = "STATS#FI#";
 
 export function tenantPk(tenantId: string): string {
   return `TENANT#${tenantId}`;
@@ -141,6 +144,35 @@ export function pagesStatsPk(tenantId: string): string {
 
 export function siteStatsPk(tenantId: string, siteKey: string): string {
   return `${tenantPk(tenantId)}#SITE#${siteKey}`;
+}
+
+export function goalFunnelStatsPk(tenantId: string, goalId: string): string {
+  return `${tenantPk(tenantId)}#GOAL#${goalId}`;
+}
+
+export function journeySk(
+  goalId: string,
+  funnelId: string,
+  version: number,
+): string {
+  return `${JOURNEY_PREFIX}${goalId}#${funnelId}#${version}`;
+}
+
+export function funnelDaySk(
+  funnelId: string,
+  version: number,
+  day: string,
+): string {
+  return `${STATS_FUNNEL_DAY_PREFIX}${funnelId}#${version}#${day}`;
+}
+
+export function funnelItemDaySk(
+  funnelId: string,
+  version: number,
+  day: string,
+  itemHash: string,
+): string {
+  return `${STATS_FUNNEL_ITEM_PREFIX}${funnelId}#${version}#${day}#${itemHash}`;
 }
 
 export function goalEventDaySk(

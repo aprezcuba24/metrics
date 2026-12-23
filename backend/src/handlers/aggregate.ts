@@ -18,6 +18,10 @@ import {
   aggregateEvent,
   aggregateGoalEvent,
 } from "../services/aggregate.js";
+import {
+  beginFunnelBatchCache,
+  endFunnelBatchCache,
+} from "../services/funnels.js";
 import type {
   AggregatableEntry,
   AggregatableEvent,
@@ -91,45 +95,65 @@ function parseAggregatableEvent(
   return image as unknown as AggregatableEvent;
 }
 
+function recordId(record: DynamoDBStreamEvent["Records"][number]): string {
+  return record.dynamodb?.SequenceNumber ?? record.eventID ?? "";
+}
+
 export async function handler(
   event: DynamoDBStreamEvent,
 ): Promise<DynamoDBBatchResponse> {
   const batchItemFailures: DynamoDBBatchItemFailure[] = [];
+  const failedVisitors = new Set<string>();
+  beginFunnelBatchCache();
 
-  for (const record of event.Records) {
-    if (record.eventName !== "INSERT" || !record.dynamodb?.NewImage) {
-      continue;
-    }
-
-    const item = unmarshall(
-      record.dynamodb.NewImage as Record<string, AttributeValue>,
-    );
-    const parsedEntry = parseAggregatableEntry(item);
-    const parsedGoal = parsedEntry
-      ? null
-      : parseAggregatableGoalEvent(item);
-    const parsed =
-      parsedEntry || parsedGoal ? null : parseAggregatableEvent(item);
-    if (!parsedEntry && !parsedGoal && !parsed) {
-      continue;
-    }
-
-    try {
-      if (parsedEntry) {
-        await aggregateEntry(parsedEntry);
-      } else if (parsedGoal) {
-        await aggregateGoalEvent(parsedGoal);
-      } else if (parsed) {
-        await aggregateEvent(parsed);
+  try {
+    for (const record of event.Records) {
+      if (record.eventName !== "INSERT" || !record.dynamodb?.NewImage) {
+        continue;
       }
-    } catch (err) {
-      console.error("Error agregando evento del Stream", err);
-      const itemIdentifier =
-        record.dynamodb.SequenceNumber ?? record.eventID ?? "";
-      if (itemIdentifier) {
-        batchItemFailures.push({ itemIdentifier });
+
+      const item = unmarshall(
+        record.dynamodb.NewImage as Record<string, AttributeValue>,
+      );
+      const parsedEntry = parseAggregatableEntry(item);
+      const parsedGoal = parsedEntry
+        ? null
+        : parseAggregatableGoalEvent(item);
+      const parsed =
+        parsedEntry || parsedGoal ? null : parseAggregatableEvent(item);
+      if (!parsedEntry && !parsedGoal && !parsed) {
+        continue;
+      }
+
+      if (parsedGoal && failedVisitors.has(parsedGoal.PK)) {
+        const itemIdentifier = recordId(record);
+        if (itemIdentifier) {
+          batchItemFailures.push({ itemIdentifier });
+        }
+        continue;
+      }
+
+      try {
+        if (parsedEntry) {
+          await aggregateEntry(parsedEntry);
+        } else if (parsedGoal) {
+          await aggregateGoalEvent(parsedGoal);
+        } else if (parsed) {
+          await aggregateEvent(parsed);
+        }
+      } catch (err) {
+        console.error("Error agregando evento del Stream", err);
+        const itemIdentifier = recordId(record);
+        if (itemIdentifier) {
+          batchItemFailures.push({ itemIdentifier });
+        }
+        if (parsedGoal) {
+          failedVisitors.add(parsedGoal.PK);
+        }
       }
     }
+  } finally {
+    endFunnelBatchCache();
   }
 
   return { batchItemFailures };

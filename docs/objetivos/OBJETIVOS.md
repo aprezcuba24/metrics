@@ -106,6 +106,7 @@ flowchart LR
 - **Plantilla de venta**: ver producto, carrito, iniciar compra y compra. Es el ejemplo por defecto, activo en cada objetivo app. No es el único embudo posible.
 - **Varios embudos**: de 2 a 8 pasos, hasta 5 por objetivo, y un plazo de 1, 7 o 30 días. Por defecto, 7. Se pueden crear, editar y desactivar.
 - **Qué cuenta el embudo**: recorridos que empiezan en el primer paso. Un paso posterior da por superados los anteriores, para que, en el ejemplo de venta, una compra sin carrito también cuente.
+- **Recorrido por plazo**: cada persona cuenta como máximo un recorrido por versión y plazo. Al vencer el plazo, el siguiente primer paso abre otro. Completar el embudo no lo reinicia, para que una segunda compra dentro del plazo no vuelva a contar.
 - **Elemento de origen**: el primer elemento visto en el recorrido, aunque el último paso hable de otro. Si el recorrido no trae elemento, el embudo igual cuenta los pasos.
 - **Fecha del embudo**: el recorrido entra en el día en que empezó, para que un porcentaje no pase del 100 %.
 - **Cambio de pasos**: crea otra versión. No mezcla resultados ni recalcula el pasado.
@@ -121,7 +122,7 @@ flowchart LR
 - **Evento de objetivo**: acción enviada por el sitio o la apk. Puede ser genérica o una conversión.
 - **Elemento**: el producto o el artículo sobre el que ocurre la acción.
 - **Embudo**: secuencia de pasos de un objetivo app, con un plazo para completarlos.
-- **Recorrido**: un visitante que empezó el primer paso de una versión del embudo.
+- **Recorrido**: un visitante que empezó el primer paso de una versión del embudo. Mientras el plazo no vence, esa persona no abre otro recorrido de la misma versión.
 - **Elemento de origen**: el primer elemento visto en ese recorrido.
 - **Paso superado**: el visitante llegó a ese paso o a uno posterior dentro del plazo.
 
@@ -146,9 +147,9 @@ flowchart LR
 - [x] **4. Lectura.** `GET /v1/stats/goals/:id` con periodos de 7, 30 y 90 días. [`04-lectura.md`](04-lectura.md).
 - [x] **5. Reporte.** Página `/metrics/goals/:id`, con acceso desde Objetivos y el Dashboard. [`05-reporte.md`](05-reporte.md).
 - [x] **6. Definir embudos.** Plantilla de venta como ejemplo, API y varios embudos editables por objetivo. [`06-definir-embudos.md`](06-definir-embudos.md).
-- [ ] **7. Calcular embudos.** Avance por visitante, pasos y elemento de origen. Los eventos fuera de un embudo siguen contando.
+- [x] **7. Calcular embudos.** Avance por visitante, pasos y elemento de origen. Los eventos fuera de un embudo siguen contando. [`07-calcular-embudos.md`](07-calcular-embudos.md).
 - [ ] **8. Ver embudos.** Pasos, abandono y, cuando el recorrido trae elemento, cuál inició cada recorrido completado.
 
 ## Siguiente paso
 
-Abrir el **punto 7** con un plan corto en `docs/objetivos/07-calcular-embudos.md`.
+Abrir el **punto 8** con un plan corto en `docs/objetivos/08-ver-embudos.md`.

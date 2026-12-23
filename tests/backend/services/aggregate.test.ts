@@ -18,11 +18,19 @@ import type {
 const mockApplyStatsIncrement = vi.fn();
 const mockApplyPageEntry = vi.fn();
 const mockApplyGoalEvent = vi.fn();
+const mockGetFunnelJourney = vi.fn();
+const mockListActiveFunnelsForSite = vi.fn();
 
 vi.mock("../../../backend/src/repositories/stats.js", () => ({
   applyStatsIncrement: (...args: unknown[]) => mockApplyStatsIncrement(...args),
   applyPageEntry: (...args: unknown[]) => mockApplyPageEntry(...args),
   applyGoalEvent: (...args: unknown[]) => mockApplyGoalEvent(...args),
+  getFunnelJourney: (...args: unknown[]) => mockGetFunnelJourney(...args),
+}));
+
+vi.mock("../../../backend/src/services/funnels.js", () => ({
+  listActiveFunnelsForSite: (...args: unknown[]) =>
+    mockListActiveFunnelsForSite(...args),
 }));
 
 const baseEvent = {
@@ -284,6 +292,10 @@ describe("aggregateGoalEvent", () => {
 
   beforeEach(() => {
     mockApplyGoalEvent.mockReset();
+    mockGetFunnelJourney.mockReset();
+    mockListActiveFunnelsForSite.mockReset();
+    mockListActiveFunnelsForSite.mockResolvedValue([]);
+    mockGetFunnelJourney.mockResolvedValue(null);
   });
 
   it("cuenta el evento y el elemento en el día UTC", () => {
@@ -347,5 +359,107 @@ describe("aggregateGoalEvent", () => {
     mockApplyGoalEvent.mockResolvedValueOnce("already_aggregated");
     expect(await aggregateGoalEvent(event)).toBe("skipped");
     expect(mockApplyGoalEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("avanza la plantilla virtual y reintenta si el recorrido cambió", async () => {
+    const sale = {
+      id: "sale",
+      tenantId: "t1",
+      goalId: "g-1",
+      name: "Venta",
+      steps: ["view_item", "add_to_cart", "begin_checkout", "purchase"],
+      windowDays: 7,
+      active: true,
+      version: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const view = {
+      ...event,
+      name: "view_item",
+      SK: "EVENT#2026-12-09T10:00:00.000Z#e-view",
+      ts: "2026-12-09T10:00:00.000Z",
+    };
+    mockListActiveFunnelsForSite.mockResolvedValue([sale]);
+    mockApplyGoalEvent
+      .mockResolvedValueOnce("journey_conflict")
+      .mockResolvedValueOnce("applied");
+
+    expect(await aggregateGoalEvent(view)).toBe("applied");
+    expect(mockListActiveFunnelsForSite).toHaveBeenCalledWith("t1", "goal:g-1");
+    expect(mockGetFunnelJourney).toHaveBeenCalledWith(
+      view.PK,
+      "g-1",
+      "sale",
+      1,
+    );
+    expect(mockApplyGoalEvent).toHaveBeenCalledTimes(2);
+    expect(mockApplyGoalEvent.mock.calls[1]?.[2]).toEqual([
+      expect.objectContaining({
+        funnelId: "sale",
+        version: 1,
+        expectedRevision: null,
+        stepIndexes: [0],
+        day: "2026-12-09",
+      }),
+    ]);
+  });
+
+  it("no avanza un embudo si el evento no es uno de sus pasos", async () => {
+    mockListActiveFunnelsForSite.mockResolvedValue([
+      {
+        id: "sale",
+        goalId: "g-1",
+        steps: ["view_item", "purchase"],
+        windowDays: 7,
+        version: 1,
+        active: true,
+      },
+    ]);
+    mockApplyGoalEvent.mockResolvedValueOnce("applied");
+
+    expect(await aggregateGoalEvent(event)).toBe("applied");
+    expect(mockGetFunnelJourney).not.toHaveBeenCalled();
+    expect(mockApplyGoalEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "share" }),
+      expect.any(String),
+    );
+  });
+
+  it("usa la versión actual y el origen compartido de cada objetivo", async () => {
+    mockListActiveFunnelsForSite.mockResolvedValue([
+      {
+        id: "sale",
+        goalId: "g-2",
+        steps: ["view_item", "purchase"],
+        windowDays: 7,
+        version: 2,
+        active: true,
+      },
+      {
+        id: "sale",
+        goalId: "g-1",
+        steps: ["view_item", "purchase"],
+        windowDays: 7,
+        version: 3,
+        active: true,
+      },
+    ]);
+    mockApplyGoalEvent.mockResolvedValueOnce("applied");
+
+    await aggregateGoalEvent({
+      ...event,
+      name: "view_item",
+      siteKey: "origin:https://tienda.example",
+    });
+
+    expect(mockListActiveFunnelsForSite).toHaveBeenCalledWith(
+      "t1",
+      "origin:https://tienda.example",
+    );
+    expect(mockGetFunnelJourney.mock.calls.map((call) => call.slice(1))).toEqual([
+      ["g-1", "sale", 3],
+      ["g-2", "sale", 2],
+    ]);
   });
 });

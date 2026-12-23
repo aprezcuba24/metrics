@@ -1,5 +1,6 @@
 import { conflict, notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
+import { goalSiteKeys, UNKNOWN_SITE_KEY } from "../lib/site.js";
 import {
   deleteFunnelsByGoal,
   getFunnel,
@@ -8,7 +9,7 @@ import {
   putFunnel,
   updateFunnel,
 } from "../repositories/funnels.js";
-import { getGoal } from "../repositories/goals.js";
+import { getGoal, listGoals } from "../repositories/goals.js";
 import type { Goal } from "../types/goal.js";
 import type {
   CreateFunnelInput,
@@ -145,4 +146,68 @@ export async function deleteGoalFunnels(
   goalId: string,
 ): Promise<void> {
   await deleteFunnelsByGoal(tenantId, goalId);
+}
+
+interface FunnelBatchCache {
+  goals: Map<string, Promise<Goal[]>>;
+  active: Map<string, Promise<Funnel[]>>;
+}
+
+let batchCache: FunnelBatchCache | null = null;
+
+/** Empieza a reutilizar las definiciones leídas durante un lote del Stream. */
+export function beginFunnelBatchCache(): void {
+  batchCache = { goals: new Map(), active: new Map() };
+}
+
+export function endFunnelBatchCache(): void {
+  batchCache = null;
+}
+
+async function cachedGoals(tenantId: string): Promise<Goal[]> {
+  if (!batchCache) return listGoals(tenantId);
+  const pending = batchCache.goals.get(tenantId);
+  if (pending) return pending;
+  const next = listGoals(tenantId);
+  batchCache.goals.set(tenantId, next);
+  return next;
+}
+
+async function loadActiveFunnelsForSite(
+  tenantId: string,
+  siteKey: string,
+): Promise<Funnel[]> {
+  const goals = (await cachedGoals(tenantId)).filter(
+    (goal) => goal.type === "app" && goalSiteKeys(goal).includes(siteKey),
+  );
+  const funnels: Funnel[] = [];
+  for (const goal of goals) {
+    const merged = mergeFunnels(goal, await listFunnels(tenantId, goal.id));
+    for (const funnel of merged) {
+      if (funnel.active) funnels.push(funnel);
+    }
+  }
+  return funnels;
+}
+
+/**
+ * Embudos activos de los objetivos app que comparten el sitio del evento.
+ * Sin sitio no hay embudo que avanzar.
+ */
+export async function listActiveFunnelsForSite(
+  tenantId: string,
+  siteKey: string,
+): Promise<Funnel[]> {
+  if (!siteKey || siteKey === UNKNOWN_SITE_KEY) {
+    return [];
+  }
+  if (!batchCache) {
+    return loadActiveFunnelsForSite(tenantId, siteKey);
+  }
+  const key = `${tenantId}\0${siteKey}`;
+  const pending = batchCache.active.get(key);
+  if (pending) return pending;
+  const next = loadActiveFunnelsForSite(tenantId, siteKey);
+  batchCache.active.set(key, next);
+  return next;
 }

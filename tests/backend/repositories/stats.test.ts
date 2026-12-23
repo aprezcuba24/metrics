@@ -9,11 +9,15 @@ import {
 } from "../../../backend/src/lib/keys.js";
 import {
   applyGoalEvent,
+  getFunnelJourney,
   queryGoalEventDays,
   queryGoalItemDays,
   queryHourly,
 } from "../../../backend/src/repositories/stats.js";
-import type { GoalDayIncrement } from "../../../backend/src/types/stats.js";
+import type {
+  FunnelProgressWrite,
+  GoalDayIncrement,
+} from "../../../backend/src/types/stats.js";
 
 const mockSend = vi.fn();
 
@@ -72,6 +76,84 @@ describe("applyGoalEvent", () => {
       await applyGoalEvent(increment, "2026-12-09T15:00:00.000Z"),
     ).toBe("already_aggregated");
     expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("devuelve journey_conflict si la revisión del recorrido no coincide", async () => {
+    const progress: FunnelProgressWrite = {
+      goalId: "g-1",
+      funnelId: "sale",
+      version: 1,
+      day: "2026-12-09",
+      expectedRevision: 1,
+      journey: {
+        goalId: "g-1",
+        funnelId: "sale",
+        version: 1,
+        startedAt: "2026-12-09T15:00:00.000Z",
+        startedDay: "2026-12-09",
+        reachedStep: 1,
+        revision: 2,
+      },
+      stepIndexes: [1],
+      visitorId: "v1",
+      expiresAt: 1_800_000_000,
+    };
+    mockSend.mockRejectedValueOnce(
+      new TransactionCanceledException({
+        message: "Transaction cancelled",
+        $metadata: {},
+        CancellationReasons: [
+          { Code: "None" },
+          { Code: "None" },
+          { Code: "ConditionalCheckFailed" },
+        ],
+      }),
+    );
+
+    expect(
+      await applyGoalEvent(increment, "2026-12-09T15:00:00.000Z", [progress]),
+    ).toBe("journey_conflict");
+  });
+});
+
+describe("getFunnelJourney", () => {
+  beforeEach(() => {
+    mockSend.mockReset();
+  });
+
+  it("lee el recorrido con consistencia fuerte", async () => {
+    mockSend.mockResolvedValueOnce({
+      Item: {
+        goalId: "g-1",
+        funnelId: "sale",
+        version: 1,
+        startedAt: "2026-12-09T15:00:00.000Z",
+        startedDay: "2026-12-09",
+        reachedStep: 0,
+        revision: 1,
+        originHash: "abc",
+        originId: "sku-1",
+      },
+    });
+
+    const journey = await getFunnelJourney(
+      "TENANT#t1#VISITOR#v1",
+      "g-1",
+      "sale",
+      1,
+    );
+    expect(journey).toMatchObject({
+      reachedStep: 0,
+      revision: 1,
+      originItem: { hash: "abc", id: "sku-1" },
+    });
+    expect(commandInput(mockSend.mock.calls[0]![0])).toMatchObject({
+      ConsistentRead: true,
+      Key: {
+        PK: "TENANT#t1#VISITOR#v1",
+        SK: "JOURNEY#g-1#sale#1",
+      },
+    });
   });
 });
 

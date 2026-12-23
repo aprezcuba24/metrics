@@ -35,6 +35,7 @@ describe("isAggregatableSk", () => {
     expect(isAggregatableSk("CONV#2026#1")).toBe(true);
     expect(isAggregatableSk("ENTRY#2026#1")).toBe(true);
     expect(isAggregatableSk("EVENT#2026#1")).toBe(true);
+    expect(isAggregatableSk("JOURNEY#g-1#sale#1")).toBe(false);
     expect(isAggregatableSk("STATS#TOTAL")).toBe(false);
     expect(isAggregatableSk("STATS#ED#2026-12-09#event#share")).toBe(false);
     expect(isAggregatableSk("VISITOR#abc")).toBe(false);
@@ -222,6 +223,66 @@ describe("aggregate handler", () => {
 
     const result = await handler(event);
     expect(result.batchItemFailures).toEqual([{ itemIdentifier: "201" }]);
+    errorSpy.mockRestore();
+  });
+
+  it("si falla un EVENT#, no procesa los siguientes del mismo visitante", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockAggregateGoalEvent
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce("applied");
+
+    const visitor = {
+      PK: "TENANT#t1#VISITOR#v1",
+      type: "event",
+      tenantId: "t1",
+      visitorId: "v1",
+      siteKey: "goal:g-1",
+      ts: "2026-12-09T15:00:00.000Z",
+    };
+    const event = {
+      Records: [
+        makeRecord(
+          {
+            ...visitor,
+            SK: "EVENT#2026-12-09T15:00:00.000Z#1",
+            name: "view_item",
+          },
+          { seq: "500" },
+        ),
+        makeRecord(
+          {
+            ...visitor,
+            SK: "EVENT#2026-12-09T15:01:00.000Z#2",
+            name: "purchase",
+          },
+          { seq: "501" },
+        ),
+        makeRecord(
+          {
+            PK: "TENANT#t1#VISITOR#v2",
+            SK: "EVENT#2026-12-09T15:02:00.000Z#3",
+            type: "event",
+            tenantId: "t1",
+            visitorId: "v2",
+            siteKey: "goal:g-1",
+            name: "view_item",
+            ts: "2026-12-09T15:02:00.000Z",
+          },
+          { seq: "502" },
+        ),
+      ],
+    } as unknown as DynamoDBStreamEvent;
+
+    const result = await handler(event);
+    expect(result.batchItemFailures).toEqual([
+      { itemIdentifier: "500" },
+      { itemIdentifier: "501" },
+    ]);
+    expect(mockAggregateGoalEvent).toHaveBeenCalledTimes(2);
+    expect(mockAggregateGoalEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visitorId: "v2" }),
+    );
     errorSpy.mockRestore();
   });
 });

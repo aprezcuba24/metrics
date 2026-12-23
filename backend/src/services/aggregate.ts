@@ -7,12 +7,15 @@ import {
   applyGoalEvent,
   applyPageEntry,
   applyStatsIncrement,
+  getFunnelJourney,
 } from "../repositories/stats.js";
 import type { GoalItem } from "../types/event.js";
+import type { Funnel } from "../types/funnel.js";
 import type {
   AggregatableEntry,
   AggregatableEvent,
   AggregatableGoalEvent,
+  FunnelProgressWrite,
   GoalDayIncrement,
   GoalDayItem,
   PageDayIncrement,
@@ -20,6 +23,12 @@ import type {
   StatsDimensions,
   StatsIncrement,
 } from "../types/stats.js";
+import { advanceFunnel } from "./funnelProgress.js";
+import { listActiveFunnelsForSite } from "./funnels.js";
+
+/** Cabe en una transacción de 100 escrituras junto al evento y sus contadores. */
+export const MAX_FUNNELS_PER_EVENT = 32;
+const JOURNEY_CONFLICT_ATTEMPTS = 5;
 
 const PAGE_DAY_SOURCES = new Set<PageDaySource>([
   "message",
@@ -220,13 +229,93 @@ export async function aggregateEvent(
   return retry === "already_aggregated" ? "skipped" : "applied";
 }
 
+async function matchingFunnels(
+  event: AggregatableGoalEvent,
+  siteKey: string,
+): Promise<Funnel[]> {
+  const name = typeof event.name === "string" ? event.name : "";
+  if (!name || siteKey === UNKNOWN_SITE_KEY) {
+    return [];
+  }
+  const funnels = await listActiveFunnelsForSite(event.tenantId, siteKey);
+  return funnels
+    .filter((funnel) => funnel.steps.includes(name))
+    .sort(
+      (left, right) =>
+        left.goalId.localeCompare(right.goalId) ||
+        left.id.localeCompare(right.id),
+    );
+}
+
+async function buildFunnelWrites(
+  event: AggregatableGoalEvent,
+  funnels: Funnel[],
+  expiresAt: number,
+  now: Date,
+): Promise<FunnelProgressWrite[]> {
+  const name = event.name ?? "";
+  const writes: FunnelProgressWrite[] = [];
+
+  for (const funnel of funnels) {
+    const current = await getFunnelJourney(
+      event.PK,
+      funnel.goalId,
+      funnel.id,
+      funnel.version,
+    );
+    const advanced = advanceFunnel(
+      funnel,
+      current,
+      { name, ts: event.ts, item: event.item },
+      now,
+    );
+    if (!advanced?.changed) continue;
+    writes.push({
+      goalId: funnel.goalId,
+      funnelId: funnel.id,
+      version: funnel.version,
+      day: advanced.journey.startedDay,
+      expectedRevision: current ? current.revision : null,
+      journey: advanced.journey,
+      stepIndexes: advanced.stepIndexes,
+      ...(advanced.completed && advanced.journey.originItem
+        ? { completedItem: advanced.journey.originItem }
+        : {}),
+      visitorId: event.visitorId,
+      expiresAt,
+    });
+  }
+
+  if (writes.length > MAX_FUNNELS_PER_EVENT) {
+    console.warn(
+      `El evento ${event.SK} afecta a ${writes.length} embudos; se omiten ${writes.length - MAX_FUNNELS_PER_EVENT}`,
+    );
+    return writes.slice(0, MAX_FUNNELS_PER_EVENT);
+  }
+  return writes;
+}
+
 export async function aggregateGoalEvent(
   event: AggregatableGoalEvent,
   now = new Date(),
 ): Promise<"applied" | "skipped"> {
-  const result = await applyGoalEvent(
-    buildGoalDayIncrement(event, now),
-    now.toISOString(),
-  );
-  return result === "already_aggregated" ? "skipped" : "applied";
+  const increment = buildGoalDayIncrement(event, now);
+  const nowIso = now.toISOString();
+  const funnels = await matchingFunnels(event, increment.siteKey);
+
+  if (funnels.length === 0) {
+    const result = await applyGoalEvent(increment, nowIso);
+    return result === "already_aggregated" ? "skipped" : "applied";
+  }
+
+  const expiresAt = event.expiresAt ?? eventExpiresAt(now);
+  for (let attempt = 0; attempt < JOURNEY_CONFLICT_ATTEMPTS; attempt++) {
+    const writes = await buildFunnelWrites(event, funnels, expiresAt, now);
+    const result = await applyGoalEvent(increment, nowIso, writes);
+    if (result === "journey_conflict") {
+      continue;
+    }
+    return result === "already_aggregated" ? "skipped" : "applied";
+  }
+  throw new Error("No se pudo actualizar el recorrido del embudo");
 }
