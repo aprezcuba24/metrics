@@ -79,6 +79,8 @@ export function buildInstallText(): string {
     "item lleva id, type y name del producto o del artículo. No se envían datos personales.",
     "Una apk no usa el script: envía POST /v1/events con site igual al goal.id de esta respuesta.",
     "Si el repo ya incluye este data-key, no insertes otro script.",
+    "Para registrar una acción concreta, como compartir un producto, llama a explain_event con el nombre del evento.",
+    "Para medir una secuencia de eventos, lista los embudos con list_funnels y crea uno con create_funnel usando el goal.id de esta respuesta.",
   ].join(" ");
 }
 

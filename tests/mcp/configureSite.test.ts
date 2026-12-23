@@ -89,6 +89,8 @@ describe("configureSite", () => {
     expect(result.install).toContain("orderId");
     expect(result.install).toContain("view_item");
     expect(result.install).toContain("goal.id");
+    expect(result.install).toContain("create_funnel");
+    expect(result.install).toContain("explain_event");
     expect(result.snippet).toContain('data-key="pk_live_abc"');
     expect(result.links).toBeUndefined();
   });
@@ -102,6 +104,8 @@ describe("configureSite", () => {
     expect(text).toContain("share");
     expect(text).toContain("No se envían datos personales");
     expect(text).toContain("goal.id");
+    expect(text).toContain("create_funnel");
+    expect(text).toContain("explain_event");
   });
 
   it("no duplica origen ni objetivo en una segunda llamada", async () => {

@@ -26,6 +26,12 @@ function buildMcpConfig(apiUrl: string): string {
   );
 }
 
+const EVENT_PROMPT =
+  "Quiero contar cuántas veces se comparte cada producto de este sitio. El evento se llama share e incluye el id, el tipo y el nombre del producto, y el medio si se conoce, por ejemplo whatsapp. Si el sitio aún no tiene métricas, configúralo primero. Revisa el código, añade la llamada donde ya se comparte un producto, sin duplicar si el evento ya se envía, y dime en qué archivo quedó.";
+
+const FUNNEL_PROMPT =
+  "Crea un embudo llamado «Registro» para el sitio https://tienda.ejemplo.com con estos pasos: ver la página de registro (`view_signup`), empezar el formulario (`start_signup`) y completar el alta (`signup`). Plazo de 7 días. Si el sitio aún no tiene métricas, configúralo primero. Después revisa el código, añade los eventos que falten con esos nombres exactos sin duplicar los que ya existan, y dime en qué archivo quedó cada paso.";
+
 export function McpSetupDoc() {
   const apiUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
   const configJson = buildMcpConfig(apiUrl);
@@ -163,6 +169,92 @@ export function McpSetupDoc() {
             , recibe el snippet y las instrucciones de instalación, e inserta
             el script en el HTML. Una segunda llamada no duplica origen,
             objetivo, canal ni mensaje.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle>4. Registrar un evento</CardTitle>
+            <CardDescription>
+              Contar una acción del sitio, por ejemplo compartir un producto
+            </CardDescription>
+          </div>
+          <CopyButton text={EVENT_PROMPT} ariaLabel="Copiar prompt de evento" />
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm leading-relaxed">
+          <p className="text-muted-foreground">
+            Un evento no se da de alta en el panel: el sitio lo envía cuando
+            ocurre la acción. Las acciones usan{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              mt.event
+            </code>{" "}
+            y no suman conversiones. Las conversiones usan{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              mt.track
+            </code>
+            . Para saber cuántas veces se comparte cada producto, el evento
+            lleva el producto. El conteo se ve en el reporte del objetivo. No
+            hace falta crear un embudo.
+          </p>
+          <p className="text-muted-foreground">
+            En el repo del sitio, pide algo como:
+          </p>
+          <blockquote className="rounded-md border-l-2 border-primary/40 bg-muted/40 px-4 py-3 text-muted-foreground italic">
+            {EVENT_PROMPT}
+          </blockquote>
+          <p className="text-muted-foreground">
+            El agente llama a{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              explain_event
+            </code>
+            , recibe el ejemplo de código y lo añade donde ya se comparte el
+            producto. El MCP no envía el evento.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle>5. Crear un embudo</CardTitle>
+            <CardDescription>
+              Una secuencia de eventos de un objetivo de tipo aplicación
+            </CardDescription>
+          </div>
+          <CopyButton text={FUNNEL_PROMPT} ariaLabel="Copiar prompt de embudo" />
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm leading-relaxed">
+          <p className="text-muted-foreground">
+            El sitio tiene que tener métricas. Si aún no las tiene, el mismo
+            pedido puede pedir que se configuren primero. Un embudo admite de
+            2 a 8 pasos, un plazo de 1, 7 o 30 días y como máximo 5 por
+            objetivo, incluida la plantilla de venta. No se borra: se
+            desactiva.
+          </p>
+          <p className="text-muted-foreground">
+            En el repo del sitio, pide algo como:
+          </p>
+          <blockquote className="rounded-md border-l-2 border-primary/40 bg-muted/40 px-4 py-3 text-muted-foreground italic">
+            {FUNNEL_PROMPT}
+          </blockquote>
+          <p className="text-muted-foreground">
+            El agente lista el objetivo y sus embudos con{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              list_goals
+            </code>{" "}
+            y{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              list_funnels
+            </code>
+            , crea el embudo con{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">
+              create_funnel
+            </code>{" "}
+            y, si algún evento aún no se envía, añade la llamada en el código
+            con el nombre exacto del paso. Crear el embudo no envía eventos.
+            El resultado se ve en el reporte del objetivo.
           </p>
         </CardContent>
       </Card>

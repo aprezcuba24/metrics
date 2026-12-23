@@ -69,3 +69,18 @@ export interface LinkView {
 export interface ItemsResponse<T> {
   items: T[];
 }
+
+export type FunnelWindowDays = 1 | 7 | 30;
+
+export interface Funnel {
+  id: string;
+  tenantId: string;
+  goalId: string;
+  name: string;
+  steps: string[];
+  windowDays: FunnelWindowDays;
+  active: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}

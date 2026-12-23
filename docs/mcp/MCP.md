@@ -76,6 +76,8 @@ flowchart LR
   - `list_channels`, `create_channel`, `update_channel`, `delete_channel`.
   - `list_goals`, `create_goal`, `update_goal`, `delete_goal`.
   - `list_messages`, `get_message`, `create_message`, `update_message`, `delete_message`, `list_message_links`.
+  - `explain_event`: entrada `name`, `conversion?` y `siteUrl?`. No envía el evento. Devuelve `code`, `example` e `install` para que el agente lo inserte en el repo. Una acción usa `mt.event`. Una conversión, o `purchase`, usa `mt.track`. Si llega `siteUrl`, busca el objetivo `app` de ese origen y no lo crea.
+  - `list_funnels`, `create_funnel`, `update_funnel` sobre un objetivo `app`. `create_funnel` reutiliza un embudo con los mismos pasos y el mismo plazo, y no reactiva uno desactivado. `update_funnel` completa los campos omitidos. No hay borrado. Ambas escrituras devuelven `stepExamples` e `install` para instrumentar los pasos en el repo.
   - `configure_site`: entrada `siteUrl`, `name?`, `origin?` (por defecto el origen de `siteUrl`), `channel?` (`{ name, network, audienceSize }` o `channelId`) y `message?` (`{ title, text, publishedAt? }`, exige canal). La descripción de la herramienta dice que sirve para un sitio que todavía no tiene métricas: el agente la llama aunque el repo no tenga script, origen ni objetivo.
 - **`configure_site` crea lo que falta y no duplica lo que ya está**:
   - Si el origen no está en la lista, lo añade (lee, une y hace `PUT`). No borra orígenes que ya estaban.
@@ -90,9 +92,10 @@ flowchart LR
   - Una acción como ver, añadir al carrito o compartir un producto o un artículo se registra con `window.mt?.event(name, { item, method })` y no suma conversiones. Nombres recomendados: `view_item`, `add_to_cart`, `begin_checkout`, `purchase` y `share`. No se envían datos personales. Si el agente no encuentra el punto de conversión ni el de una acción, instala igual el script y lo dice en la respuesta al desarrollador.
   - Una apk no usa el script: envía `POST /v1/events` con `site` igual al `goal.id` de la respuesta.
   - Si el repo ya incluye ese `data-key`, no inserta otro script.
+  - Para registrar una acción concreta, `explain_event`. Para medir una secuencia, `list_funnels` y `create_funnel` con el `goal.id`. El `install` del embudo dice cómo emitir cada paso.
 - **Varios sitios**: el mismo tenant (el de la clave). Cada sitio es otro origen y otro objetivo `app`. Cambiar de organización es cambiar `METRICS_API_KEY`, no un parámetro de la herramienta.
 - **El proceso del MCP no edita el repo del sitio.** No tiene ese directorio. Quien instala el script es el agente de Cursor que tiene el proyecto abierto, siguiendo `install`, también cuando el sitio todavía no tiene métricas.
-- **Tests**: en `tests/backend/`, alta (el secreto solo en el POST), listado sin secreto, revocación, 401 con clave desconocida, 401 si la clave llama a `/v1/api-keys`, y JWT de `dev`/`prod` rechazado si la firma no vale. En `tests/frontend/`, el hook de claves. En `tests/mcp/`, `fetch` simulado: la cabecera `x-mt-api-key`, alta cuando no hay origen ni objetivo (`created` e `install`), idempotencia de `configure_site`, forma del snippet y paso de errores HTTP.
+- **Tests**: en `tests/backend/`, alta (el secreto solo en el POST), listado sin secreto, revocación, 401 con clave desconocida, 401 si la clave llama a `/v1/api-keys`, y JWT de `dev`/`prod` rechazado si la firma no vale. En `tests/frontend/`, el hook de claves y las tarjetas de eventos y embudos de Documentación. En `tests/mcp/`, `fetch` simulado: la cabecera `x-mt-api-key`, alta cuando no hay origen ni objetivo (`created` e `install`), idempotencia de `configure_site`, forma del snippet, paso de errores HTTP, embudos (alta, reutilización, choque de nombre, edición parcial y `purchase` con `mt.track`) y `explain_event` (`share` con `item`, compra con `mt.track`, sin `POST /v1/events`).
 - **Registro**: `mcp/README.md` y la página Documentación del panel con `url` + `headers` (sin proceso local).
 
 ## Decisiones cerradas
@@ -115,11 +118,11 @@ flowchart LR
 
 ## Fuera de estas fases
 
-- Estadísticas (`/v1/stats`).
+- Estadísticas (`/v1/stats`) y cifras de embudos. Las definiciones sí se crean y se editan con `list_funnels`, `create_funnel` y `update_funnel`.
 - Que el proceso del MCP abra o modifique el repo del sitio. Eso lo hace el agente de Cursor con el campo `install`.
 - Alta de usuarios, invitación a un tenant o elección de tenant en la herramienta.
 - Login del MCP con contraseña, SRP o un JWT pegado a mano.
-- Ingesta (`POST /v1/events`) y redirección (`GET /r/{code}`).
+- Ingesta (`POST /v1/events`) y redirección (`GET /r/{code}`). `explain_event` solo describe cómo enviar el evento desde el sitio.
 - Transporte stdio local del MCP (sustituido por HTTP en el servidor).
 
 ## Checklist
@@ -131,7 +134,9 @@ flowchart LR
 - [x] **4. Herramientas de configuración.** Settings, canales, objetivos, mensajes y enlaces, con los errores de la API. [`04-herramientas.md`](04-herramientas.md).
 - [x] **5. `configure_site`.** Alta de un sitio que no tiene métricas, sin duplicar si ya las tiene, y respuesta con snippet e `install`. [`05-configure-site.md`](05-configure-site.md).
 - [x] **6. Pruebas y registro.** Tests de la clave, del cliente y README para Cursor. [`06-pruebas-readme.md`](06-pruebas-readme.md).
+- [x] **7. Embudos.** Listar, crear y editar embudos de un objetivo app desde el MCP, con ejemplos de instrumentación. [`07-embudos.md`](07-embudos.md).
+- [x] **8. Eventos.** Explicar desde el MCP cómo registrar una acción o una conversión en el código del sitio, sin ingerir el evento. [`08-eventos.md`](08-eventos.md).
 
 ## Siguiente paso
 
-Versión 1 del MCP cerrada. Crear una clave en Configuración, construir con `npm run build -w mcp` y registrar el servidor en el `mcp.json` de Cursor.
+Punto 8 cerrado. Las herramientas nuevas aparecen en Cursor al desplegar el MCP y recargar el servidor. En el repo del sitio se puede pedir un evento con el prompt de ejemplo de `mcp/README.md`.

@@ -9,6 +9,12 @@ import type {
   TenantSettings,
 } from "../types.js";
 import { configureSite } from "./configureSite.js";
+import { explainEvent } from "./events.js";
+import {
+  createGoalFunnel,
+  listGoalFunnels,
+  updateGoalFunnel,
+} from "./funnels.js";
 import { errorResult, jsonResult } from "./helpers.js";
 
 /** Evita la inferencia profunda de generics del SDK MCP, que cuelga a tsc. */
@@ -31,6 +37,10 @@ const channelNetwork = z.enum([
 ]);
 
 const goalType = z.enum(["whatsapp_group", "telegram", "app"]);
+
+const funnelStep = z.string().trim().min(1).max(100);
+const funnelSteps = z.array(funnelStep).min(2).max(8);
+const funnelWindowDays = z.union([z.literal(1), z.literal(7), z.literal(30)]);
 
 export function registerConfigTools(
   server: ToolServer,
@@ -343,7 +353,7 @@ export function registerConfigTools(
 
   server.tool(
     "configure_site",
-    "Configura métricas en un sitio que todavía no las tiene (origen, objetivo app y snippet). Si ya existen, no duplica. Opcionalmente crea canal, mensaje y enlaces ?mt=.",
+    "Configura métricas en un sitio que todavía no las tiene (origen, objetivo app y snippet). Si ya existen, no duplica. Opcionalmente crea canal, mensaje y enlaces ?mt=. Para registrar después una acción, como compartir un producto, usa explain_event.",
     {
       siteUrl: z.string().url(),
       name: z.string().optional(),
@@ -383,6 +393,90 @@ export function registerConfigTools(
     }) => {
       try {
         return jsonResult(await configureSite(client, input));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.tool(
+    "explain_event",
+    "Explica cómo registrar un evento en el código del sitio. No envía el evento ni llama a POST /v1/events. Úsala para contar una acción, por ejemplo cuántas veces se comparte un producto: name share, con item. mt.event registra la acción y no suma conversiones. conversion true, o el nombre purchase, usa mt.track. La compra incluye orderId. Si pasas siteUrl, busca el objetivo app de ese origen.",
+    {
+      name: z.string().trim().min(1).max(100),
+      conversion: z.boolean().optional(),
+      siteUrl: z.string().url().optional(),
+    },
+    async (input: {
+      name: string;
+      conversion?: boolean;
+      siteUrl?: string;
+    }) => {
+      try {
+        return jsonResult(await explainEvent(client, input));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.tool(
+    "list_funnels",
+    "Lista los embudos de un objetivo app, incluida la plantilla de venta (id sale). Solo los objetivos type app tienen embudos.",
+    { goalId: z.string().min(1) },
+    async ({ goalId }: { goalId: string }) => {
+      try {
+        return jsonResult(await listGoalFunnels(client, goalId));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.tool(
+    "create_funnel",
+    "Crea un embudo de un objetivo app: de 2 a 8 nombres de evento, sin repetir, y un plazo de 1, 7 o 30 días (7 por defecto). Máximo 5 por objetivo, contando la plantilla de venta y los desactivados. Si ya existe uno con los mismos pasos y plazo, lo reutiliza y no lo reactiva si está apagado. Si el nombre ya existe con otra definición, responde un error y hay que usar update_funnel. La respuesta incluye stepExamples e install para instrumentar cada paso en el código. Crear el embudo no envía eventos.",
+    {
+      goalId: z.string().min(1),
+      name: z.string().trim().min(1).max(120),
+      steps: funnelSteps,
+      windowDays: funnelWindowDays.optional(),
+    },
+    async (input: {
+      goalId: string;
+      name: string;
+      steps: string[];
+      windowDays?: 1 | 7 | 30;
+    }) => {
+      try {
+        return jsonResult(await createGoalFunnel(client, input));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.tool(
+    "update_funnel",
+    "Edita un embudo. Los campos omitidos se quedan como están. Cambiar pasos o plazo inicia otra versión y no recalcula el pasado. active false lo desactiva. No hay borrado de embudos. La respuesta incluye stepExamples e install.",
+    {
+      goalId: z.string().min(1),
+      funnelId: z.string().min(1),
+      name: z.string().trim().min(1).max(120).optional(),
+      steps: funnelSteps.optional(),
+      windowDays: funnelWindowDays.optional(),
+      active: z.boolean().optional(),
+    },
+    async (input: {
+      goalId: string;
+      funnelId: string;
+      name?: string;
+      steps?: string[];
+      windowDays?: 1 | 7 | 30;
+      active?: boolean;
+    }) => {
+      try {
+        return jsonResult(await updateGoalFunnel(client, input));
       } catch (err) {
         return errorResult(err);
       }
