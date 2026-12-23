@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   Card,
@@ -25,6 +26,7 @@ export interface BarComparisonChartProps {
   valueLabel: string;
   color?: string;
   emptyMessage?: string;
+  footer?: ReactNode;
 }
 
 export function BarComparisonChart({
@@ -34,6 +36,7 @@ export function BarComparisonChart({
   valueLabel,
   color = "var(--chart-1)",
   emptyMessage = "Sin datos todavía",
+  footer,
 }: BarComparisonChartProps) {
   const config: ChartConfig = {
     value: { label: valueLabel, color },
@@ -71,6 +74,7 @@ export function BarComparisonChart({
             </BarChart>
           </ChartContainer>
         )}
+        {footer}
       </CardContent>
     </Card>
   );

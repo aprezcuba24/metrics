@@ -82,8 +82,26 @@ describe("configureSite", () => {
       buildSnippet("https://r.vendelo360.app", "pk_live_abc"),
     );
     expect(result.install).toBe(buildInstallText());
+    expect(result.trackExample).toBe('window.mt?.track("signup", { value: 1 })');
+    expect(result.eventExample).toContain('mt?.event("share"');
+    expect(result.eventExample).toContain('id: "arroz-1kg"');
+    expect(result.install).toContain("mt.event");
+    expect(result.install).toContain("orderId");
+    expect(result.install).toContain("view_item");
+    expect(result.install).toContain("goal.id");
     expect(result.snippet).toContain('data-key="pk_live_abc"');
     expect(result.links).toBeUndefined();
+  });
+
+  it("install explica mt.event, la compra con orderId y el site de una apk", () => {
+    const text = buildInstallText();
+    expect(text).toContain("mt.event");
+    expect(text).toContain("no suma conversiones");
+    expect(text).toContain("orderId");
+    expect(text).toContain("view_item");
+    expect(text).toContain("share");
+    expect(text).toContain("No se envían datos personales");
+    expect(text).toContain("goal.id");
   });
 
   it("no duplica origen ni objetivo en una segunda llamada", async () => {

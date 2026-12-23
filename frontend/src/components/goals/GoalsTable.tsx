@@ -1,4 +1,5 @@
-import { Pencil, Target, Trash2 } from "lucide-react";
+import { BarChart3, Pencil, Target, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Column, DataTable } from "@/components/ui/DataTable";
@@ -24,7 +25,14 @@ export function GoalsTable({
     {
       key: "name",
       header: "Nombre",
-      cell: (goal) => <span className="font-medium">{goal.name}</span>,
+      cell: (goal) => (
+        <Link
+          to={`/metrics/goals/${goal.id}`}
+          className="font-medium hover:underline"
+        >
+          {goal.name}
+        </Link>
+      ),
     },
     {
       key: "type",
@@ -45,9 +53,16 @@ export function GoalsTable({
     {
       key: "actions",
       header: "",
-      className: "w-24 text-right",
+      className: "w-32 text-right",
       cell: (goal) => (
         <div className="flex justify-end gap-1">
+          <Link
+            to={`/metrics/goals/${goal.id}`}
+            aria-label={`Ver reporte de ${goal.name}`}
+            className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-muted"
+          >
+            <BarChart3 className="size-4" />
+          </Link>
           <Button
             variant="ghost"
             size="icon"

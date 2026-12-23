@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChannelNetwork } from "./channel.js";
+import type { GoalItem } from "./event.js";
 import type { GoalType } from "./goal.js";
 import type { DeviceType, OsType } from "../lib/userAgent.js";
 
@@ -24,6 +25,70 @@ export interface AggregatableEntry {
   siteKey?: string;
   source?: string;
   ts: string;
+}
+
+export interface AggregatableGoalEvent {
+  PK: string;
+  SK: string;
+  type: "event" | "conversion";
+  tenantId: string;
+  visitorId: string;
+  siteKey?: string;
+  name?: string;
+  value?: number;
+  item?: GoalItem;
+  method?: string;
+  orderId?: string;
+  ts: string;
+  expiresAt?: number;
+}
+
+export interface GoalDayItem {
+  hash: string;
+  id?: string;
+  type?: string;
+  name?: string;
+}
+
+export interface GoalDayIncrement {
+  eventPk: string;
+  eventSk: string;
+  tenantId: string;
+  day: string;
+  siteKey: string;
+  type: "event" | "conversion";
+  name: string;
+  count: number;
+  value: number;
+  item?: GoalDayItem;
+}
+
+/** Recorrido de un visitante en una versión de embudo. */
+export interface FunnelJourney {
+  goalId: string;
+  funnelId: string;
+  version: number;
+  startedAt: string;
+  startedDay: string;
+  reachedStep: number;
+  revision: number;
+  originItem?: GoalDayItem;
+}
+
+/** Escritura de avance que entra en la misma transacción que el evento. */
+export interface FunnelProgressWrite {
+  goalId: string;
+  funnelId: string;
+  version: number;
+  day: string;
+  /** null si el recorrido todavía no existe. */
+  expectedRevision: number | null;
+  journey: FunnelJourney;
+  /** Índices de paso que suman 1 en el día de inicio. */
+  stepIndexes: number[];
+  completedItem?: GoalDayItem;
+  visitorId: string;
+  expiresAt: number;
 }
 
 export interface AggregatableEvent {
@@ -142,8 +207,83 @@ export interface PagesStatsResponse {
   sites: PagesSiteRow[];
 }
 
+export interface GoalSessions {
+  total: number;
+  viaMessage: number;
+  direct: number;
+  google: number;
+  ai: number;
+  referral: number;
+}
+
+export interface GoalMessageRow extends CounterTotals {
+  messageId: string;
+  title: string;
+}
+
+export interface GoalChannelRow extends CounterTotals {
+  channelId: string;
+  name: string;
+}
+
+export interface GoalEventItemRow {
+  id?: string;
+  type?: string;
+  name?: string;
+  count: number;
+  value: number;
+}
+
+export interface GoalEventRow {
+  type: "event" | "conversion";
+  name: string;
+  count: number;
+  value: number;
+  items: GoalEventItemRow[];
+}
+
+export interface GoalFunnelStepStats {
+  name: string;
+  count: number;
+}
+
+export interface GoalFunnelItemStats {
+  id?: string;
+  type?: string;
+  name?: string;
+  count: number;
+}
+
+export interface GoalFunnelStats {
+  id: string;
+  version: number;
+  steps: GoalFunnelStepStats[];
+  completed: number;
+  completedWithoutItem: number;
+  items: GoalFunnelItemStats[];
+}
+
+export interface GoalStatsResponse {
+  goal: {
+    id: string;
+    name: string;
+    type: GoalType;
+    url: string;
+  };
+  days: number;
+  from: string;
+  to: string;
+  totals: CounterTotals & { joinIntent: number };
+  sessions: GoalSessions | null;
+  messages: GoalMessageRow[];
+  channels: GoalChannelRow[];
+  events: GoalEventRow[];
+  funnels: GoalFunnelStats[] | null;
+}
+
 export const PAGES_STATS_DAYS = [7, 30, 90] as const;
 export const PAGES_STATS_LIMIT = 50;
+export const GOAL_STATS_LIMIT = 50;
 
 export const pagesQuerySchema = z.object({
   days: z.coerce

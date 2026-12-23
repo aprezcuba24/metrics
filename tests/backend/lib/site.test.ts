@@ -3,6 +3,7 @@ import { HttpError } from "../../../backend/src/lib/http.js";
 import {
   UNKNOWN_SITE_KEY,
   goalSiteKey,
+  goalSiteKeys,
   originSiteKey,
   resolveSiteKey,
   siteDisplayName,
@@ -89,6 +90,52 @@ describe("lib/site", () => {
     expect(resolveSiteKey({ appGoals: goals })).toBe(UNKNOWN_SITE_KEY);
   });
 
+  it("WebView local con site usa el objetivo y sin site resuelve por Origin", () => {
+    expect(
+      resolveSiteKey({
+        requestOrigin: "https://localhost",
+        bodySite: "g-web",
+        appGoals: goals,
+      }),
+    ).toBe(goalSiteKey("g-web"));
+
+    expect(
+      resolveSiteKey({
+        requestOrigin: "https://appassets.androidplatform.net",
+        bodySite: "g-web",
+        appGoals: goals,
+      }),
+    ).toBe(goalSiteKey("g-web"));
+
+    expect(
+      resolveSiteKey({
+        requestOrigin: "http://localhost:8080",
+        appGoals: goals,
+      }),
+    ).toBe(originSiteKey("http://localhost:8080"));
+  });
+
+  it("WebView local con site inválido responde 400", () => {
+    expect(() =>
+      resolveSiteKey({
+        requestOrigin: "https://localhost",
+        bodySite: "no-existe",
+        appGoals: goals,
+      }),
+    ).toThrow(HttpError);
+  });
+
+  it("un Origin web normal sigue ignorando site", () => {
+    expect(
+      resolveSiteKey({
+        requestOrigin: "https://miapp.com",
+        bodySite: "g-web-2",
+        appGoals: goals,
+      }),
+    ).toBe(goalSiteKey("g-web"));
+  });
+
+
   it("siteOriginFromKey recupera el origen", () => {
     expect(siteOriginFromKey(goalSiteKey("g-web"), goals)).toBe(
       "https://miapp.com",
@@ -97,6 +144,15 @@ describe("lib/site", () => {
       siteOriginFromKey(originSiteKey("https://miapp.com"), goals),
     ).toBe("https://miapp.com");
     expect(siteOriginFromKey(UNKNOWN_SITE_KEY, goals)).toBeUndefined();
+  });
+
+  it("goalSiteKeys incluye goal:{id} y origin:{origen}", () => {
+    expect(
+      goalSiteKeys({ id: "g-web", url: "https://miapp.com/landing" }),
+    ).toEqual([goalSiteKey("g-web"), originSiteKey("https://miapp.com")]);
+    expect(goalSiteKeys({ id: "g-apk", url: "miapp://open" })).toEqual([
+      goalSiteKey("g-apk"),
+    ]);
   });
 
   it("siteDisplayName resuelve etiqueta visible", () => {

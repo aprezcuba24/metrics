@@ -7,13 +7,15 @@ import { HttpError, notFound } from "../lib/http.js";
 import { newEntityId } from "../lib/ids.js";
 import { classifyEntrySource } from "../lib/referrer.js";
 import {
+  UNKNOWN_SITE_KEY,
+  goalSiteKey,
   resolveSiteKey,
   siteOriginFromKey,
 } from "../lib/site.js";
 import {
   getAttribution,
-  putConversion,
   putEntry,
+  putGoalEvent,
   putVisitWithAttribution,
 } from "../repositories/events.js";
 import { listGoals } from "../repositories/goals.js";
@@ -23,9 +25,12 @@ import type {
   Attribution,
   ConversionEvent,
   EntryEvent,
+  GoalEvent,
+  GoalItem,
   IngestEventInput,
   VisitEvent,
 } from "../types/event.js";
+import type { Goal } from "../types/goal.js";
 import type { Tenant } from "../types/tenant.js";
 
 export interface IngestMeta {
@@ -77,6 +82,53 @@ async function resolveTenantForIngest(
   return tenant;
 }
 
+function requestOriginOf(origin: string | undefined): string | null {
+  return origin && origin.trim().length > 0 ? normalizeOrigin(origin) : null;
+}
+
+async function resolveIngestSite(input: {
+  tenantId: string;
+  origin?: string;
+  bodySite?: string;
+}): Promise<{
+  goals: Goal[];
+  requestOrigin: string | null;
+  siteKey: string;
+}> {
+  const goals = await listGoals(input.tenantId);
+  const requestOrigin = requestOriginOf(input.origin);
+  const siteKey = resolveSiteKey({
+    requestOrigin,
+    bodySite: input.bodySite,
+    appGoals: goals,
+  });
+  return { goals, requestOrigin, siteKey };
+}
+
+function compactItem(item: GoalItem | undefined): GoalItem | undefined {
+  if (!item) return undefined;
+  const compact: GoalItem = {
+    ...(item.id ? { id: item.id } : {}),
+    ...(item.type ? { type: item.type } : {}),
+    ...(item.name ? { name: item.name } : {}),
+  };
+  return Object.keys(compact).length > 0 ? compact : undefined;
+}
+
+function goalFields(input: IngestEventInput): Pick<
+  GoalEvent,
+  "name" | "value" | "item" | "method" | "orderId"
+> {
+  const item = compactItem(input.item);
+  return {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.value !== undefined ? { value: input.value } : {}),
+    ...(item ? { item } : {}),
+    ...(input.method !== undefined ? { method: input.method } : {}),
+    ...(input.orderId !== undefined ? { orderId: input.orderId } : {}),
+  };
+}
+
 export async function ingestEvent(
   meta: IngestMeta,
   input: IngestEventInput,
@@ -93,15 +145,10 @@ export async function ingestEvent(
       return { accepted: true, attributed: false };
     }
 
-    const goals = await listGoals(tenant.tenantId);
-    const requestOrigin =
-      meta.origin && meta.origin.trim().length > 0
-        ? normalizeOrigin(meta.origin)
-        : null;
-    const siteKey = resolveSiteKey({
-      requestOrigin,
+    const { goals, siteKey } = await resolveIngestSite({
+      tenantId: tenant.tenantId,
+      origin: meta.origin,
       bodySite: input.site,
-      appGoals: goals,
     });
     const viaMessage = input.viaMessage === true;
     const source = classifyEntrySource({
@@ -168,13 +215,48 @@ export async function ingestEvent(
     return { accepted: true, attributed: true };
   }
 
+  const { requestOrigin, siteKey: resolvedSite } = await resolveIngestSite({
+    tenantId: tenant.tenantId,
+    origin: meta.origin,
+    bodySite: input.site,
+  });
   const attribution = await getAttribution(tenant.tenantId, input.visitorId);
-  if (!attribution) {
+
+  let siteKey = resolvedSite;
+  if (
+    input.type === "conversion" &&
+    siteKey === UNKNOWN_SITE_KEY &&
+    !requestOrigin &&
+    attribution
+  ) {
+    siteKey = goalSiteKey(attribution.goalId);
+  }
+
+  const goalEvent: GoalEvent = {
+    id: newEntityId(),
+    type: input.type,
+    tenantId: tenant.tenantId,
+    visitorId: input.visitorId,
+    siteKey,
+    ...goalFields(input),
+    ts,
+    userAgent,
+    ...(meta.country ? { country: meta.country } : {}),
+    expiresAt,
+  };
+
+  if (input.type === "event") {
+    await putGoalEvent(goalEvent);
     return { accepted: true, attributed: false };
   }
 
-  const event: ConversionEvent = {
-    id: newEntityId(),
+  if (!attribution) {
+    await putGoalEvent(goalEvent);
+    return { accepted: true, attributed: false };
+  }
+
+  const conversion: ConversionEvent = {
+    id: goalEvent.id,
     type: "conversion",
     tenantId: tenant.tenantId,
     code: attribution.code,
@@ -191,6 +273,9 @@ export async function ingestEvent(
     expiresAt,
   };
 
-  await putConversion(event);
-  return { accepted: true, attributed: true };
+  const stored = await putGoalEvent(goalEvent, conversion);
+  return {
+    accepted: true,
+    attributed: stored === "stored",
+  };
 }

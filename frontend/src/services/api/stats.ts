@@ -1,5 +1,6 @@
 import { apiFetch } from "./client";
 import type {
+  GoalStatsResponse,
   MessageStatsResponse,
   OverviewStatsResponse,
   PagesStatsResponse,
@@ -24,5 +25,15 @@ export function getMessageStats(
 ): Promise<MessageStatsResponse> {
   return apiFetch<MessageStatsResponse>(
     withTz(`/v1/stats/messages/${encodeURIComponent(messageId)}`, tz),
+  );
+}
+
+export function getGoalStats(
+  goalId: string,
+  days: number,
+): Promise<GoalStatsResponse> {
+  const params = new URLSearchParams({ days: String(days) });
+  return apiFetch<GoalStatsResponse>(
+    `/v1/stats/goals/${encodeURIComponent(goalId)}?${params.toString()}`,
   );
 }

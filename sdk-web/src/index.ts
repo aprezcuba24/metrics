@@ -1,13 +1,28 @@
 import { readConfig, type SdkConfig } from "./config.js";
-import { sendEvent } from "./transport.js";
+import { sendEvent, type EventItem, type EventPayload } from "./transport.js";
 import { getOrCreateVisitorId } from "./visitor.js";
 
-export interface TrackOptions {
+export type { EventItem };
+
+export interface EventItemInput {
+  id?: string | number;
+  type?: string;
+  name?: string;
+}
+
+export interface EventOptions {
+  item?: EventItemInput;
+  method?: string;
+  orderId?: string | number;
+}
+
+export interface TrackOptions extends EventOptions {
   value?: number;
 }
 
 export interface MetricsApi {
   track: (name: string, options?: TrackOptions) => void;
+  event: (name: string, options?: EventOptions) => void;
 }
 
 declare global {
@@ -46,6 +61,46 @@ function markVisitRecorded(code: string, storage?: Storage): void {
   markKeyRecorded(`mt_visit_${code}`, storage);
 }
 
+function stringifyId(value: unknown): string | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : undefined;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return undefined;
+}
+
+function stringifyText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function compactItem(item: EventItemInput | undefined): EventItem | undefined {
+  if (!item || typeof item !== "object") return undefined;
+  const compact: EventItem = {};
+  const id = stringifyId(item.id);
+  const type = stringifyText(item.type);
+  const name = stringifyText(item.name);
+  if (id) compact.id = id;
+  if (type) compact.type = type;
+  if (name) compact.name = name;
+  return Object.keys(compact).length > 0 ? compact : undefined;
+}
+
+function actionFields(options?: EventOptions): Pick<EventPayload, "item" | "method" | "orderId"> {
+  const item = compactItem(options?.item);
+  const method = stringifyText(options?.method);
+  const orderId = stringifyId(options?.orderId);
+  return {
+    ...(item ? { item } : {}),
+    ...(method ? { method } : {}),
+    ...(orderId ? { orderId } : {}),
+  };
+}
+
 export function createMetricsApi(
   config: SdkConfig | null,
   deps?: {
@@ -56,7 +111,7 @@ export function createMetricsApi(
   },
 ): MetricsApi {
   if (!config) {
-    return { track: () => {} };
+    return { track: () => {}, event: () => {} };
   }
 
   const visitorId = getOrCreateVisitorId(deps?.localStorage);
@@ -108,7 +163,26 @@ export function createMetricsApi(
           type: "conversion",
           visitorId,
           name: trimmed,
-          ...(typeof options?.value === "number" ? { value: options.value } : {}),
+          ...(typeof options?.value === "number" && Number.isFinite(options.value)
+            ? { value: options.value }
+            : {}),
+          ...actionFields(options),
+          ts: new Date().toISOString(),
+        },
+        deps?.fetch,
+      );
+    },
+    event(name: string, options?: EventOptions) {
+      const trimmed = name?.trim();
+      if (!trimmed) return;
+      void sendEvent(
+        config.apiUrl,
+        config.publicKey,
+        {
+          type: "event",
+          visitorId,
+          name: trimmed,
+          ...actionFields(options),
           ts: new Date().toISOString(),
         },
         deps?.fetch,

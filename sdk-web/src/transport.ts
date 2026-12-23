@@ -1,5 +1,11 @@
+export interface EventItem {
+  id?: string;
+  type?: string;
+  name?: string;
+}
+
 export interface EventPayload {
-  type: "visit" | "conversion" | "entry";
+  type: "visit" | "conversion" | "entry" | "event";
   code?: string;
   path?: string;
   viaMessage?: boolean;
@@ -7,6 +13,9 @@ export interface EventPayload {
   visitorId: string;
   name?: string;
   value?: number;
+  item?: EventItem;
+  method?: string;
+  orderId?: string;
   ts: string;
 }
 

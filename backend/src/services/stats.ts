@@ -1,27 +1,49 @@
 import { splitLandingPath } from "../lib/events.js";
 import { notFound } from "../lib/http.js";
-import { siteDisplayName } from "../lib/site.js";
+import { goalSiteKeys, siteDisplayName } from "../lib/site.js";
 import { listChannels } from "../repositories/channels.js";
-import { listGoals } from "../repositories/goals.js";
-import { listLinksByMessage, listTenantLinks } from "../repositories/links.js";
+import { getGoal, listGoals } from "../repositories/goals.js";
+import {
+  listLinksByGoal,
+  listLinksByMessage,
+  listTenantLinks,
+} from "../repositories/links.js";
 import { getMessage, listMessages } from "../repositories/messages.js";
 import {
   batchGetTotals,
   queryDimensions,
+  queryFunnelDays,
+  queryFunnelItemDays,
+  queryGoalEventDays,
+  queryGoalItemDays,
   queryHourly,
   queryPageDays,
+  type FunnelDayRecord,
+  type FunnelItemDayRecord,
+  type GoalEventDayRecord,
+  type GoalItemDayRecord,
 } from "../repositories/stats.js";
 import type { Channel } from "../types/channel.js";
+import type { Funnel } from "../types/funnel.js";
 import type { Goal } from "../types/goal.js";
 import type { Link } from "../types/link.js";
 import type { Message } from "../types/message.js";
+import { listGoalFunnels } from "./funnels.js";
 import type {
   BreakdownItem,
   ChannelComparisonRow,
   ChannelPagesBreakdown,
   CounterTotals,
   DimensionRecord,
+  GoalChannelRow,
   GoalComparisonRow,
+  GoalEventItemRow,
+  GoalEventRow,
+  GoalFunnelItemStats,
+  GoalFunnelStats,
+  GoalMessageRow,
+  GoalSessions,
+  GoalStatsResponse,
   HourlyBucket,
   KpiSummary,
   LinkStatsRow,
@@ -35,7 +57,7 @@ import type {
   StatsBreakdown,
   TimeComparisonRow,
 } from "../types/stats.js";
-import { PAGES_STATS_LIMIT } from "../types/stats.js";
+import { GOAL_STATS_LIMIT, PAGES_STATS_LIMIT } from "../types/stats.js";
 
 const WEEKDAY_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const WEEKDAY_MAP: Record<string, number> = {
@@ -317,6 +339,352 @@ export async function getPagesStats(
   );
 
   return { days, totalEntries, sites };
+}
+
+function totalsFromHourly(buckets: HourlyBucket[]): CounterTotals {
+  return sumTotals(buckets);
+}
+
+function hasGoalActivity(totals: CounterTotals): boolean {
+  return totals.clicks > 0 || totals.visits > 0 || totals.conversions > 0;
+}
+
+function addTotals(
+  map: Map<string, CounterTotals>,
+  key: string,
+  totals: CounterTotals,
+): void {
+  map.set(key, sumTotals([map.get(key) ?? emptyTotals(), totals]));
+}
+
+function sortByUniqueVisitors<
+  T extends CounterTotals & { name?: string; title?: string },
+>(rows: T[]): T[] {
+  return rows.sort(
+    (a, b) =>
+      b.uniqueVisitors - a.uniqueVisitors ||
+      (a.title ?? a.name ?? "").localeCompare(b.title ?? b.name ?? ""),
+  );
+}
+
+function buildGoalSessions(
+  records: Array<{
+    siteKey: string;
+    entries: number;
+    viaMessage: number;
+    google: number;
+    ai: number;
+    referral: number;
+  }>,
+  siteKeys: Set<string>,
+): GoalSessions {
+  const acc = {
+    entries: 0,
+    viaMessage: 0,
+    google: 0,
+    ai: 0,
+    referral: 0,
+  };
+  for (const rec of records) {
+    if (!siteKeys.has(rec.siteKey)) continue;
+    acc.entries += rec.entries;
+    acc.viaMessage += rec.viaMessage;
+    acc.google += rec.google;
+    acc.ai += rec.ai;
+    acc.referral += rec.referral;
+  }
+  const sources = pageSourceCounts(acc);
+  return {
+    total: acc.entries,
+    viaMessage: sources.viaMessage,
+    direct: sources.direct,
+    google: sources.google,
+    ai: sources.ai,
+    referral: sources.referral,
+  };
+}
+
+function eventKey(type: string, name: string): string {
+  return `${type}\0${name}`;
+}
+
+function buildGoalEvents(
+  eventDays: GoalEventDayRecord[],
+  itemDays: GoalItemDayRecord[],
+): GoalEventRow[] {
+  const events = new Map<
+    string,
+    { type: "event" | "conversion"; name: string; count: number; value: number }
+  >();
+
+  for (const rec of eventDays) {
+    const key = eventKey(rec.type, rec.name);
+    const row = events.get(key) ?? {
+      type: rec.type,
+      name: rec.name,
+      count: 0,
+      value: 0,
+    };
+    row.count += rec.count;
+    row.value += rec.value;
+    events.set(key, row);
+  }
+
+  type ItemAcc = {
+    id?: string;
+    type?: string;
+    name?: string;
+    nameDay: string;
+    count: number;
+    value: number;
+  };
+  const itemsByEvent = new Map<string, Map<string, ItemAcc>>();
+
+  for (const rec of itemDays) {
+    const key = eventKey(rec.type, rec.name);
+    const items = itemsByEvent.get(key) ?? new Map<string, ItemAcc>();
+    const row = items.get(rec.hash) ?? { nameDay: "", count: 0, value: 0 };
+    row.count += rec.count;
+    row.value += rec.value;
+    if (!row.id && rec.itemId) row.id = rec.itemId;
+    if (!row.type && rec.itemType) row.type = rec.itemType;
+    if (rec.itemName && rec.day >= row.nameDay) {
+      row.name = rec.itemName;
+      row.nameDay = rec.day;
+    }
+    items.set(rec.hash, row);
+    itemsByEvent.set(key, items);
+  }
+
+  return Array.from(events.values())
+    .map((event) => {
+      const items = Array.from(
+        itemsByEvent.get(eventKey(event.type, event.name))?.values() ?? [],
+      )
+        .map(
+          (item): GoalEventItemRow => ({
+            ...(item.id ? { id: item.id } : {}),
+            ...(item.type ? { type: item.type } : {}),
+            ...(item.name ? { name: item.name } : {}),
+            count: item.count,
+            value: item.value,
+          }),
+        )
+        .sort(
+          (a, b) =>
+            b.count - a.count ||
+            (a.name ?? a.id ?? "").localeCompare(b.name ?? b.id ?? ""),
+        )
+        .slice(0, GOAL_STATS_LIMIT);
+      return { ...event, items };
+    })
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.type.localeCompare(b.type) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+function buildFunnelStats(
+  funnel: Funnel,
+  days: FunnelDayRecord[],
+  itemDays: FunnelItemDayRecord[],
+): GoalFunnelStats {
+  const counts = funnel.steps.map((_, index) =>
+    days.reduce((sum, rec) => sum + (rec.steps[index] ?? 0), 0),
+  );
+  const completed = counts[counts.length - 1] ?? 0;
+
+  type ItemAcc = {
+    id?: string;
+    type?: string;
+    name?: string;
+    nameDay: string;
+    count: number;
+  };
+  const byHash = new Map<string, ItemAcc>();
+  for (const rec of itemDays) {
+    const row = byHash.get(rec.hash) ?? { nameDay: "", count: 0 };
+    row.count += rec.count;
+    if (!row.id && rec.itemId) row.id = rec.itemId;
+    if (!row.type && rec.itemType) row.type = rec.itemType;
+    if (rec.itemName && rec.day >= row.nameDay) {
+      row.name = rec.itemName;
+      row.nameDay = rec.day;
+    }
+    byHash.set(rec.hash, row);
+  }
+
+  const merged = Array.from(byHash.values());
+  const withItem = merged.reduce((sum, item) => sum + item.count, 0);
+  const items = merged
+    .map(
+      (item): GoalFunnelItemStats => ({
+        ...(item.id ? { id: item.id } : {}),
+        ...(item.type ? { type: item.type } : {}),
+        ...(item.name ? { name: item.name } : {}),
+        count: item.count,
+      }),
+    )
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        (a.name ?? a.id ?? "").localeCompare(b.name ?? b.id ?? ""),
+    )
+    .slice(0, GOAL_STATS_LIMIT);
+
+  return {
+    id: funnel.id,
+    version: funnel.version,
+    steps: funnel.steps.map((name, index) => ({
+      name,
+      count: counts[index] ?? 0,
+    })),
+    completed,
+    completedWithoutItem: Math.max(0, completed - withItem),
+    items,
+  };
+}
+
+async function loadGoalFunnelStats(
+  tenantId: string,
+  goalId: string,
+  from: string,
+  to: string,
+): Promise<GoalFunnelStats[] | null> {
+  try {
+    const funnels = await listGoalFunnels(tenantId, goalId);
+    return await Promise.all(
+      funnels.map(async (funnel) => {
+        const [days, itemDays] = await Promise.all([
+          queryFunnelDays(tenantId, goalId, funnel.id, funnel.version, from, to),
+          queryFunnelItemDays(
+            tenantId,
+            goalId,
+            funnel.id,
+            funnel.version,
+            from,
+            to,
+          ),
+        ]);
+        return buildFunnelStats(funnel, days, itemDays);
+      }),
+    );
+  } catch (err) {
+    console.error("Error leyendo embudos del objetivo", err);
+    return null;
+  }
+}
+
+export async function getGoalStats(
+  tenantId: string,
+  goalId: string,
+  days: number,
+  now = new Date(),
+): Promise<GoalStatsResponse> {
+  const goal = await getGoal(tenantId, goalId);
+  if (!goal) {
+    throw notFound("Objetivo no encontrado");
+  }
+
+  const { from, to } = dayStringsBack(days, now);
+  const links = await listLinksByGoal(tenantId, goalId);
+  const isApp = goal.type === "app";
+  const siteKeyList = isApp ? goalSiteKeys(goal) : [];
+  const siteKeys = new Set(siteKeyList);
+
+  const [
+    messages,
+    channels,
+    hourlyByLink,
+    pageDays,
+    eventDayLists,
+    itemDayLists,
+    funnels,
+  ] = await Promise.all([
+      listMessages(tenantId),
+      listChannels(tenantId),
+      Promise.all(
+        links.map((link) =>
+          queryHourly(tenantId, link.code, `${from}T00`, `${to}T23`),
+        ),
+      ),
+      isApp ? queryPageDays(tenantId, from, to) : Promise.resolve([]),
+      isApp
+        ? Promise.all(
+            siteKeyList.map((siteKey) =>
+              queryGoalEventDays(tenantId, siteKey, from, to),
+            ),
+          )
+        : Promise.resolve([]),
+      isApp
+        ? Promise.all(
+            siteKeyList.map((siteKey) =>
+              queryGoalItemDays(tenantId, siteKey, from, to),
+            ),
+          )
+        : Promise.resolve([]),
+      isApp
+        ? loadGoalFunnelStats(tenantId, goalId, from, to)
+        : Promise.resolve([]),
+    ]);
+
+  const messagesById = new Map(messages.map((message) => [message.id, message]));
+  const channelsById = new Map(channels.map((channel) => [channel.id, channel]));
+  const totalsByMessage = new Map<string, CounterTotals>();
+  const totalsByChannel = new Map<string, CounterTotals>();
+  const linkTotals: CounterTotals[] = [];
+
+  links.forEach((link, index) => {
+    const totals = totalsFromHourly(hourlyByLink[index] ?? []);
+    linkTotals.push(totals);
+    addTotals(totalsByMessage, link.messageId, totals);
+    addTotals(totalsByChannel, link.channelId, totals);
+  });
+
+  const totals = sumTotals(linkTotals);
+  const joinIntent = goal.type === "app" ? 0 : totals.uniqueVisitors;
+
+  const messageRows: GoalMessageRow[] = sortByUniqueVisitors(
+    Array.from(totalsByMessage.entries())
+      .filter(([, row]) => hasGoalActivity(row))
+      .map(([messageId, row]) => ({
+        messageId,
+        title: messagesById.get(messageId)?.title ?? "Mensaje eliminado",
+        ...row,
+      })),
+  ).slice(0, GOAL_STATS_LIMIT);
+
+  const channelRows: GoalChannelRow[] = sortByUniqueVisitors(
+    Array.from(totalsByChannel.entries())
+      .filter(([, row]) => hasGoalActivity(row))
+      .map(([channelId, row]) => ({
+        channelId,
+        name: channelsById.get(channelId)?.name ?? "Canal eliminado",
+        ...row,
+      })),
+  );
+
+  return {
+    goal: {
+      id: goal.id,
+      name: goal.name,
+      type: goal.type,
+      url: goal.url,
+    },
+    days,
+    from,
+    to,
+    totals: { ...totals, joinIntent },
+    sessions: isApp ? buildGoalSessions(pageDays, siteKeys) : null,
+    messages: messageRows,
+    channels: channelRows,
+    events: isApp
+      ? buildGoalEvents(eventDayLists.flat(), itemDayLists.flat())
+      : [],
+    funnels,
+  };
 }
 
 function buildKpis(

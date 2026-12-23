@@ -6,6 +6,7 @@ vi.mock("../../../backend/src/services/stats.js", () => ({
   getOverviewStats: vi.fn(),
   getMessageStats: vi.fn(),
   getPagesStats: vi.fn(),
+  getGoalStats: vi.fn(),
 }));
 
 vi.mock("../../../backend/src/lib/auth.js", () => ({
@@ -66,6 +67,55 @@ describe("routes/stats", () => {
   it("GET /v1/stats/overview rechaza tz inválida con 400", async () => {
     const res = await app.request("/v1/stats/overview?tz=Invalid/Zone");
     expect(res.status).toBe(400);
+  });
+
+  it("GET /v1/stats/goals/:id usa 30 días por defecto y valida el periodo", async () => {
+    vi.mocked(statsService.getGoalStats).mockResolvedValue({
+      goal: {
+        id: "g-1",
+        name: "Mi App",
+        type: "app",
+        url: "https://miapp.example.com",
+      },
+      days: 30,
+      from: "2026-11-16",
+      to: "2026-12-15",
+      totals: {
+        clicks: 0,
+        previews: 0,
+        visits: 0,
+        uniqueVisitors: 0,
+        conversions: 0,
+        conversionValue: 0,
+        joinIntent: 0,
+      },
+      sessions: {
+        total: 0,
+        viaMessage: 0,
+        direct: 0,
+        google: 0,
+        ai: 0,
+        referral: 0,
+      },
+      messages: [],
+      channels: [],
+      events: [],
+      funnels: [],
+    });
+
+    const res = await app.request("/v1/stats/goals/g-1");
+    expect(res.status).toBe(200);
+    expect(statsService.getGoalStats).toHaveBeenCalledWith("tenant-1", "g-1", 30);
+
+    await app.request("/v1/stats/goals/g-1?days=7");
+    expect(statsService.getGoalStats).toHaveBeenLastCalledWith(
+      "tenant-1",
+      "g-1",
+      7,
+    );
+
+    const bad = await app.request("/v1/stats/goals/g-1?days=15");
+    expect(bad.status).toBe(400);
   });
 
   it("GET /v1/stats/messages/:id pasa messageId y tz", async () => {

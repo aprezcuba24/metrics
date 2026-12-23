@@ -23,6 +23,19 @@ export function originSiteKey(origin: string): string {
   return `origin:${origin}`;
 }
 
+/**
+ * Claves de sitio de un objetivo: `goal:{id}` y, si la URL tiene origen,
+ * `origin:{origen}`. Dos objetivos con el mismo origen comparten esa clave.
+ */
+export function goalSiteKeys(goal: Pick<Goal, "id" | "url">): string[] {
+  const keys = [goalSiteKey(goal.id)];
+  const origin = originOfUrl(goal.url);
+  if (origin) {
+    keys.push(originSiteKey(origin));
+  }
+  return keys;
+}
+
 export function siteOriginFromKey(
   siteKey: string,
   appGoals: Pick<Goal, "id" | "url">[],
@@ -65,9 +78,27 @@ export function siteDisplayName(
 }
 
 /**
- * Resuelve el siteKey de un entry.
- * Con Origin de petición se ignora `bodySite`.
- * Sin Origin, `bodySite` debe ser el id de un objetivo app del tenant.
+ * Contenedor local de una WebView: el Origin no identifica el sitio público.
+ * Solo http(s); `file:` y `capacitor:` no se pueden registrar como origen.
+ */
+export function isLocalContainerOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return host === "localhost" || host === "appassets.androidplatform.net";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resuelve el siteKey de un entry, evento o conversión.
+ * Con Origin de petición se ignora `bodySite`, salvo un contenedor local
+ * que sí envía `site`. Sin Origin, `bodySite` debe ser el id de un objetivo
+ * app del tenant.
  */
 export function resolveSiteKey(input: {
   requestOrigin?: string | null;
@@ -77,6 +108,14 @@ export function resolveSiteKey(input: {
   const apps = input.appGoals.filter((g) => g.type === "app");
 
   if (input.requestOrigin) {
+    const bodySite = input.bodySite?.trim();
+    if (isLocalContainerOrigin(input.requestOrigin) && bodySite) {
+      const goal = apps.find((g) => g.id === bodySite);
+      if (!goal) {
+        throw new HttpError(400, "site inválido");
+      }
+      return goalSiteKey(goal.id);
+    }
     const matches = apps.filter(
       (g) => originOfUrl(g.url) === input.requestOrigin,
     );

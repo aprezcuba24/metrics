@@ -82,11 +82,13 @@ flowchart LR
   - Si no hay un objetivo `app` con esa URL, lo crea. El nombre por defecto es el host. Si ya existe, lo reutiliza.
   - Con `channel`: reutiliza uno con el mismo nombre y red; si no, lo crea.
   - Con `message`: reutiliza uno con el mismo título que ya incluye ese `goalId` y actualiza `channelIds` si falta el canal; si no, lo crea.
-  - Responde clave pública, orígenes, objetivo, `created` (`origin`, `goal`, `channel`, `message`: true si esta llamada los dio de alta), snippet, `trackExample` y `install`.
+  - Responde clave pública, orígenes, objetivo, `created` (`origin`, `goal`, `channel`, `message`: true si esta llamada los dio de alta), snippet, `trackExample`, `eventExample` y `install`.
 - **`install` es para el agente que tiene el repo abierto**, no para el proceso del MCP. Son instrucciones en texto:
   - Poner el snippet en el HTML raíz, dentro de `<head>`, para que cargue en todas las páginas. Si el proyecto no tiene un HTML (SPA), en el documento que envuelve la app.
   - La visita se registra sola cuando la URL trae `?mt=<code>`.
-  - Donde el sitio ya complete una acción (registro, compra), llamar a `window.mt?.track(name, { value })`. Si el agente no encuentra ese punto, instala igual el script y lo dice en la respuesta al desarrollador.
+  - Donde el sitio ya complete una conversión (registro, compra), llamar a `window.mt?.track(name, { value })`. La compra va con `orderId`.
+  - Una acción como ver, añadir al carrito o compartir un producto o un artículo se registra con `window.mt?.event(name, { item, method })` y no suma conversiones. Nombres recomendados: `view_item`, `add_to_cart`, `begin_checkout`, `purchase` y `share`. No se envían datos personales. Si el agente no encuentra el punto de conversión ni el de una acción, instala igual el script y lo dice en la respuesta al desarrollador.
+  - Una apk no usa el script: envía `POST /v1/events` con `site` igual al `goal.id` de la respuesta.
   - Si el repo ya incluye ese `data-key`, no inserta otro script.
 - **Varios sitios**: el mismo tenant (el de la clave). Cada sitio es otro origen y otro objetivo `app`. Cambiar de organización es cambiar `METRICS_API_KEY`, no un parámetro de la herramienta.
 - **El proceso del MCP no edita el repo del sitio.** No tiene ese directorio. Quien instala el script es el agente de Cursor que tiene el proyecto abierto, siguiendo `install`, también cuando el sitio todavía no tiene métricas.

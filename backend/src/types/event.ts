@@ -83,9 +83,40 @@ export interface Attribution {
   updatedAt: string;
 }
 
+export interface GoalItem {
+  id?: string;
+  type?: string;
+  name?: string;
+}
+
+export interface GoalEvent {
+  id: string;
+  type: "event" | "conversion";
+  tenantId: string;
+  visitorId: string;
+  siteKey: string;
+  name?: string;
+  value?: number;
+  item?: GoalItem;
+  method?: string;
+  orderId?: string;
+  ts: string;
+  userAgent: string;
+  country?: string;
+  expiresAt: number;
+}
+
+const goalItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(128).optional(),
+    type: z.string().trim().min(1).max(64).optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+  })
+  .optional();
+
 export const ingestEventSchema = z
   .object({
-    type: z.enum(["visit", "conversion", "entry"]),
+    type: z.enum(["visit", "conversion", "entry", "event"]),
     code: z.string().trim().min(1).max(64).optional(),
     visitorId: z.string().trim().min(1, "visitorId es requerido").max(128),
     path: z.string().trim().min(1).max(2048).optional(),
@@ -94,6 +125,9 @@ export const ingestEventSchema = z
     referrer: z.string().trim().max(2048).optional(),
     name: z.string().trim().min(1).max(100).optional(),
     value: z.number().finite().optional(),
+    item: goalItemSchema,
+    method: z.string().trim().min(1).max(64).optional(),
+    orderId: z.string().trim().min(1).max(128).optional(),
     ts: z.string().datetime({ offset: true }).optional(),
   })
   .superRefine((data, ctx) => {
@@ -109,6 +143,13 @@ export const ingestEventSchema = z
         code: z.ZodIssueCode.custom,
         path: ["path"],
         message: "path es requerido para eventos de entrada",
+      });
+    }
+    if (data.type === "event" && !data.name) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["name"],
+        message: "name es requerido para eventos de objetivo",
       });
     }
   });
