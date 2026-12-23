@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  FUNNEL_PREFIX,
   GOAL_EVENT_PREFIX,
+  GOAL_PREFIX,
   META_SK,
   ORDER_PREFIX,
   STATS_EVENT_DAY_PREFIX,
   STATS_ITEM_DAY_PREFIX,
   VISITOR_PREFIX,
+  funnelGoalPrefix,
+  funnelSk,
   goalEventDaySk,
   goalEventSk,
   goalItemDaySk,
@@ -16,6 +20,15 @@ import {
   STATS_PAGE_DAY_PREFIX,
   visitorEventsPk,
 } from "../../../backend/src/lib/keys.js";
+
+describe("claves de embudo", () => {
+  it("usa un prefijo distinto de GOAL para no mezclar objetivos y embudos", () => {
+    expect(FUNNEL_PREFIX).toBe("FUNNEL#");
+    expect(funnelSk("g-1", "sale")).toBe("FUNNEL#g-1#sale");
+    expect(funnelGoalPrefix("g-1")).toBe("FUNNEL#g-1#");
+    expect(funnelSk("g-1", "sale").startsWith(GOAL_PREFIX)).toBe(false);
+  });
+});
 
 describe("pageDaySk", () => {
   it("incluye día, siteKey y path", () => {

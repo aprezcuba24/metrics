@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComparisonsGrid } from "../../../frontend/src/components/metrics/ComparisonsGrid";
 import { GoalsPage } from "../../../frontend/src/pages/GoalsPage";
 import { GoalMetricsPage } from "../../../frontend/src/pages/GoalMetricsPage";
+import * as funnelsApi from "../../../frontend/src/services/api/funnels";
 import * as goalsApi from "../../../frontend/src/services/api/goals";
 import * as statsApi from "../../../frontend/src/services/api/stats";
+import type { Funnel } from "../../../frontend/src/types/funnel";
 import type { Goal } from "../../../frontend/src/types/goal";
 import type { GoalStatsResponse } from "../../../frontend/src/types/stats";
 
@@ -20,6 +22,27 @@ vi.mock("../../../frontend/src/services/api/stats", () => ({
   getGoalStats: vi.fn(),
 }));
 vi.mock("../../../frontend/src/services/api/goals");
+vi.mock("../../../frontend/src/services/api/funnels", () => ({
+  listGoalFunnels: vi.fn(),
+  createGoalFunnel: vi.fn(),
+  updateGoalFunnel: vi.fn(),
+}));
+
+function saleFunnel(overrides: Partial<Funnel> = {}): Funnel {
+  return {
+    id: "sale",
+    tenantId: "t1",
+    goalId: "g-app",
+    name: "Venta",
+    steps: ["view_item", "add_to_cart", "begin_checkout", "purchase"],
+    windowDays: 7,
+    active: true,
+    version: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
 
 afterEach(cleanup);
 
@@ -150,6 +173,7 @@ function renderGoalPage(id: string) {
 describe("GoalMetricsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(funnelsApi.listGoalFunnels).mockResolvedValue([saleFunnel()]);
   });
 
   it("muestra sesiones, eventos y tráfico de un objetivo app", async () => {
@@ -163,6 +187,11 @@ describe("GoalMetricsPage", () => {
     expect(screen.getAllByText("share")).toHaveLength(2);
     expect(screen.getByText("Evento")).toBeTruthy();
     expect(screen.getByText("Conversión")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Embudos")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Venta")).toBeTruthy());
+    expect(
+      screen.getByText("view_item → add_to_cart → begin_checkout → purchase"),
+    ).toBeTruthy();
     expect(screen.getByText("Lanzamiento").closest("a")?.getAttribute("href")).toBe(
       "/metrics/messages/m1",
     );
@@ -184,8 +213,10 @@ describe("GoalMetricsPage", () => {
     expect(screen.getByText("Intención de unirse")).toBeTruthy();
     expect(screen.queryByText("Sesiones por fuente")).toBeNull();
     expect(screen.queryByText("Eventos")).toBeNull();
+    expect(screen.queryByText("Embudos")).toBeNull();
     expect(screen.getByText("Grupo A")).toBeTruthy();
     expect(screen.queryByText("Conversiones")).toBeNull();
+    expect(funnelsApi.listGoalFunnels).not.toHaveBeenCalled();
   });
 
   it("explica cómo instrumentar si el objetivo app no tiene eventos", async () => {
@@ -228,6 +259,108 @@ describe("GoalMetricsPage", () => {
     await waitFor(() =>
       expect(statsApi.getGoalStats).toHaveBeenCalledWith("g-app", 7),
     );
+  });
+
+  it("crea, reordena, edita y desactiva un embudo", async () => {
+    vi.mocked(statsApi.getGoalStats).mockResolvedValue(appStats());
+    const created = saleFunnel({
+      id: "f-new",
+      name: "Registro",
+      steps: ["share", "view_item"],
+      windowDays: 1,
+    });
+    vi.mocked(funnelsApi.createGoalFunnel).mockImplementation(async () => {
+      vi.mocked(funnelsApi.listGoalFunnels).mockResolvedValue([
+        saleFunnel(),
+        created,
+      ]);
+      return created;
+    });
+    vi.mocked(funnelsApi.updateGoalFunnel).mockImplementation(
+      async (_goalId, funnelId, input) => {
+        const next = saleFunnel({
+          id: funnelId,
+          name: input.name,
+          steps: input.steps,
+          windowDays: input.windowDays,
+          active: input.active,
+          version: input.steps.join() === saleFunnel().steps.join() ? 1 : 2,
+        });
+        vi.mocked(funnelsApi.listGoalFunnels).mockResolvedValue([next]);
+        return next;
+      },
+    );
+
+    renderGoalPage("g-app");
+    await waitFor(() => expect(screen.getByText("Venta")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Nuevo embudo" }));
+    fireEvent.change(screen.getByLabelText("Nombre"), {
+      target: { value: "Registro" },
+    });
+    fireEvent.change(screen.getByLabelText("Plazo"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "share" }));
+    fireEvent.click(screen.getByRole("button", { name: "view_item" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bajar share" }));
+    fireEvent.click(screen.getByRole("button", { name: "Crear embudo" }));
+    await waitFor(() =>
+      expect(funnelsApi.createGoalFunnel).toHaveBeenCalledWith("g-app", {
+        name: "Registro",
+        steps: ["view_item", "share"],
+        windowDays: 1,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Crear embudo" })).toBeNull(),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Quitar purchase" })).toBeTruthy(),
+    );
+    expect(
+      screen.queryByText(
+        /Al cambiar los pasos o el plazo empieza una versión nueva/,
+      ),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar purchase" }));
+    expect(
+      screen.getByText(
+        /Al cambiar los pasos o el plazo empieza una versión nueva/,
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() =>
+      expect(funnelsApi.updateGoalFunnel).toHaveBeenCalled(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Guardar cambios" })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Desactivar" })[0]);
+    await waitFor(() =>
+      expect(funnelsApi.updateGoalFunnel).toHaveBeenCalledWith(
+        "g-app",
+        "sale",
+        expect.objectContaining({ active: false }),
+      ),
+    );
+  });
+
+  it("un fallo de embudos no oculta el resto del reporte", async () => {
+    vi.mocked(statsApi.getGoalStats).mockResolvedValue(appStats());
+    vi.mocked(funnelsApi.listGoalFunnels).mockRejectedValue(
+      new Error("No se pudieron cargar los embudos"),
+    );
+    renderGoalPage("g-app");
+    await waitFor(() => expect(screen.getByText("Tienda")).toBeTruthy());
+    expect(screen.getByText("Sesiones por fuente")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        "No se pudieron cargar los embudos",
+      ),
+    );
+    expect(screen.getByText("Eventos")).toBeTruthy();
   });
 });
 

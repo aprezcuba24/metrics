@@ -12,6 +12,7 @@ import {
 vi.mock("../../../backend/src/repositories/goals.js");
 vi.mock("../../../backend/src/repositories/links.js");
 vi.mock("../../../backend/src/repositories/messages.js");
+vi.mock("../../../backend/src/repositories/funnels.js");
 
 const baseGoal = {
   id: "g-1",

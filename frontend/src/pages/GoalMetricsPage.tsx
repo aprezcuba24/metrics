@@ -2,6 +2,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { GoalEventsCard } from "@/components/metrics/GoalEventsCard";
+import { GoalFunnelsCard } from "@/components/metrics/GoalFunnelsCard";
 import { GoalKpis } from "@/components/metrics/GoalKpis";
 import { GoalTrafficTables } from "@/components/metrics/GoalTrafficTables";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/FormError";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useGoalFunnels } from "@/hooks/useGoalFunnels";
 import { useGoalStats } from "@/hooks/useGoalStats";
 import { GOAL_TYPE_LABELS } from "@/types/goal";
 import type { GoalSessions } from "@/types/stats";
@@ -44,6 +46,7 @@ export function GoalMetricsPage() {
   const [days, setDays] = useState<number>(30);
   const { data, loading, error, reload } = useGoalStats(id, days);
   const isApp = data?.goal.type === "app";
+  const funnels = useGoalFunnels(isApp ? id : undefined);
 
   return (
     <div className="space-y-6">
@@ -120,6 +123,16 @@ export function GoalMetricsPage() {
               />
             )}
             {isApp && <GoalEventsCard events={data.events} />}
+            {isApp && (
+              <GoalFunnelsCard
+                funnels={funnels.items}
+                events={data.events}
+                loading={funnels.loading}
+                error={funnels.error}
+                onCreate={funnels.create}
+                onUpdate={funnels.update}
+              />
+            )}
             <GoalTrafficTables
               messages={data.messages}
               channels={data.channels}

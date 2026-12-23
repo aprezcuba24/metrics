@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 export const META_SK = "META";
 export const CHANNEL_PREFIX = "CHANNEL#";
 export const GOAL_PREFIX = "GOAL#";
+export const FUNNEL_PREFIX = "FUNNEL#";
 export const MESSAGE_PREFIX = "MSG#";
 export const LINK_PREFIX = "LINK#";
 export const PUBKEY_PREFIX = "PUBKEY#";
@@ -38,6 +39,14 @@ export function channelSk(channelId: string): string {
 
 export function goalSk(goalId: string): string {
   return `${GOAL_PREFIX}${goalId}`;
+}
+
+export function funnelGoalPrefix(goalId: string): string {
+  return `${FUNNEL_PREFIX}${goalId}#`;
+}
+
+export function funnelSk(goalId: string, funnelId: string): string {
+  return `${funnelGoalPrefix(goalId)}${funnelId}`;
 }
 
 export function messageSk(messageId: string): string {

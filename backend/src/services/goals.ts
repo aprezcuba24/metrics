@@ -14,6 +14,7 @@ import type {
   UpdateGoalInput,
 } from "../types/goal.js";
 import { propagateGoalTarget } from "./links.js";
+import { deleteGoalFunnels } from "./funnels.js";
 import { assertNotReferenced } from "./references.js";
 
 export async function listTenantGoals(tenantId: string): Promise<Goal[]> {
@@ -83,4 +84,5 @@ export async function deleteTenantGoal(
   await getTenantGoal(tenantId, id);
   await assertNotReferenced(tenantId, "goalIds", id, "objetivo");
   await deleteGoal(tenantId, id);
+  await deleteGoalFunnels(tenantId, id);
 }
